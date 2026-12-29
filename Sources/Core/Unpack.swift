@@ -21,7 +21,7 @@ enum Unpack {
             guard a.change != .damaged, let f = m.files.first(where: { $0.path == a.path }), let d = Suitcase.content(f, m, folder, home) else { out.problems.append("\(a.path) is damaged in the suitcase, so it was left out."); continue }
             let to = home.appendingPathComponent(a.path).resolvingSymlinksInPath() // a link stays a link, and its target changes
             do {
-                guard !Rules.refused(to.path) else { throw Suitcase.Problem.taken(a.path) }
+                guard !Rules.isSealed(to) else { throw Suitcase.Problem.taken(a.path) }
                 let old = fm.fileExists(atPath: to.path); if old {
                     let b = place.appendingPathComponent("files/" + a.path); try fm.createDirectory(at: b.deletingLastPathComponent(), withIntermediateDirectories: true); try fm.copyItem(at: to, to: b)
                 }
@@ -51,7 +51,7 @@ enum Unpack {
     /// Brings back what was there. Whatever changed after the unpacking is left alone and reported.
     static func undo(_ place: URL, home: URL, settings store: Settings) throws -> Report {
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; let r = try d.decode(Receipt.self, from: Data(contentsOf: place.appendingPathComponent("receipt.json"))), fm = FileManager.default; var out = Report()
-        for f in r.files.reversed() where Rules.isInside(f.path) {
+        for f in r.files.reversed() where Rules.isInside(f.path) && !Rules.refused(f.path) {
             let to = home.appendingPathComponent(f.path).resolvingSymlinksInPath(), now = try? Data(contentsOf: to)
             guard let now, Suitcase.sha(now) == f.wrote else { out.problems.append("\(f.path) changed since, so it was left as it is."); continue }
             do {

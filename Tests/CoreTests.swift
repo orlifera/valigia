@@ -33,6 +33,24 @@ final class CoreTests: XCTestCase {
         for ok in ["export PATH=$HOME/bin:$PATH", "export TOKEN=$(security find-generic-password -w)", "API_KEY=\"$KEY\"", "# set your password first", "tokenizer = fast", "secretFile = ~/.secrets/file", "password: true", "https://example.com:8080/x", "bindkey '^R' history"] { XCTAssertEqual(Scanner.look(ok), [], ok) }
         try put(".zshrc", "x\n" + bad[0]); let c = Suitcase.candidates(home: old)[0]; XCTAssertFalse(c.byDefault); XCTAssertEqual(c.findings.first?.line, 2)
     }
+    func testKeysInEveryKindOfFile() throws {
+        let k = "abcd1234" + "efgh5678"
+        for b in ["set -gx GITHUB_TOKEN \(k)", "set -U my_secret '\(k)'", "set-environment -g API_KEY \(k)", "setenv API_KEY \(k)", "Authorization: Bearer \(k)", "extraheader = AUTHORIZATION: basic \(k)", "alias x='tool --token \(k)'", "--password=\(k)", "password=true\(k)", "password = null\(k)", "SECRET='$\(k)'", "secret=/\(k)+x", "api-key: \(k)"] { XCTAssertEqual(Scanner.look(b).count, 1, b) }
+        for ok in ["set -gx API_KEY $OTHER_KEY", "set -gx API_KEY (security find-generic-password -w)", "\"tokenColors\": [{\"scope\": 1}]", "\"tokenColor\": \"#a1b2c3d4\"", "\"token\": undefined,", "docker login --password-stdin", "secret = \"/etc/keys/file\"", "secret = <your-secret-here>", "Authorization: Bearer $TOKEN"] { XCTAssertEqual(Scanner.look(ok), [], ok) }
+    }
+    func testWhatCantBeCheckedIsHeldBack() throws {
+        let line = "PASSWORD=" + "hunter2hunter2"
+        XCTAssertEqual(Scanner.look(line.data(using: .utf16)!).map(\.line), [1]); XCTAssertEqual(Scanner.look(line.data(using: .utf16LittleEndian)!).map(\.line), [0]); XCTAssertEqual(Scanner.look(Data([0x61, 0xFF, 0x62])).map(\.line), [0]); XCTAssertEqual(Scanner.look(nil as Data?).count, 1)
+        try Data(line.utf8 + [0xFF]).write(to: old.appendingPathComponent(".zshrc")); XCTAssertEqual(Suitcase.candidates(home: old).map(\.byDefault), [false])
+    }
+    func testLookAlikePathsAreRefused() throws {
+        for p in [".ſſh/authorized_keys", ".SSH/x", ".s\u{200B}sh/x", "\u{FF0E}ssh/x", "Library/LaunchAgent\u{17F}/a.plist", ".ssh/\u{301}x"] { XCTAssertTrue(Rules.refused(p), p) }
+        for p in [".config/\u{301}/x", "..\u{0}/x", "a\nb", "x/\u{20DD}../y"] { XCTAssertFalse(Rules.isInside(p), p) }
+        XCTAssertTrue(Rules.isInside("Pictures/Wallpapers/cafe\u{301}.jpg")); XCTAssertFalse(Rules.refused("Pictures/Wallpapers/cafe\u{301}.jpg"))
+        try put(".ssh/x", "mine", new); try FileManager.default.createSymbolicLink(at: new.appendingPathComponent("odd"), withDestinationURL: new.appendingPathComponent(".SSH"))
+        try put("odd/new", "evil"); let m = try Suitcase.pack(Manifest(), files: ["odd/new"], home: old, to: bag); XCTAssertEqual(try unpack(m, ["odd/new"]).problems.count, 1); XCTAssertNil(text(".ssh/new"))
+        try FileManager.default.createSymbolicLink(at: new.appendingPathComponent("gone"), withDestinationURL: new.appendingPathComponent(".ssh/later")); XCTAssertTrue(Rules.isSealed(new.appendingPathComponent("gone")))
+    }
     func testPatterns() {
         for (p, q, want) in [(".config/nvim/lua/a/b.lua", ".config/nvim/**/*.lua", true), (".config/nvim/init.lua", ".config/nvim/**/*.lua", true), (".config/nvim/x.txt", ".config/nvim/**/*.lua", false), (".config/kitty/a.conf", ".config/kitty/*.conf", true), (".config/kitty/x/a.conf", ".config/kitty/*.conf", false), ("Pictures/Wallpapers/A.JPG", "Pictures/Wallpapers/*.jpg", true), (".zshrc", ".zshrc", true), (".zshrc/x", ".zshrc", false)] { XCTAssertEqual(Rules.matches(p, q), want, "\(p) \(q)") }
         for bad in ["", "/a", "a/../b", "..", "a//b", "./a", "a/"] { XCTAssertFalse(Rules.isInside(bad), bad) }

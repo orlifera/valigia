@@ -69,9 +69,8 @@ enum Suitcase {
         var out: [Candidate] = [], seen: Set<String> = []
         func offer(_ path: String, _ g: Rules.Group) {
             let u = home.appendingPathComponent(path), real = u.resolvingSymlinksInPath()
-            guard Rules.isInside(path), !Rules.refused(path), !Rules.refused(real.path), seen.insert(path).inserted, let a = try? FileManager.default.attributesOfItem(atPath: real.path), a[.type] as? FileAttributeType == .typeRegular, let size = a[.size] as? Int, size <= limit else { return }
-            let text = [.wallpapers, .fonts].contains(g) ? nil : (try? Data(contentsOf: real)).flatMap { String(data: $0, encoding: .utf8) }
-            out.append(Candidate(path: path, group: g, size: size, findings: text.map(Scanner.look) ?? []))
+            guard Rules.isInside(path), !Rules.refused(path), !Rules.isSealed(real), seen.insert(path).inserted, let a = try? FileManager.default.attributesOfItem(atPath: real.path), a[.type] as? FileAttributeType == .typeRegular, let size = a[.size] as? Int, size <= limit else { return }
+            out.append(Candidate(path: path, group: g, size: size, findings: [.wallpapers, .fonts].contains(g) ? [] : Scanner.look(try? Data(contentsOf: real))))
         }
         for (g, patterns) in Rules.allowed { for p in patterns { for f in expand(p, home) { offer(f, g) } } }
         for p in added { offer(p, .yours) }
@@ -92,7 +91,7 @@ enum Suitcase {
         var m = m; m.home = home.path; m.files = []
         for p in files where Rules.isInside(p) && !Rules.refused(p) {
             let from = home.appendingPathComponent(p).resolvingSymlinksInPath(), to = part.appendingPathComponent("files/" + p)
-            guard !Rules.refused(from.path), let d = try? Data(contentsOf: from) else { throw Problem.taken(p) }
+            guard !Rules.isSealed(from), let d = try? Data(contentsOf: from) else { throw Problem.taken(p) }
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true); try d.write(to: to)
             m.files.append(.init(path: p, sha: sha(d), size: d.count, runs: fm.isExecutableFile(atPath: from.path)))
         }

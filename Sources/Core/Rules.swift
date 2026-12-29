@@ -30,26 +30,58 @@ enum Rules {
     private static let sealed: Set<String> = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".netrc", ".npmrc", ".pypirc", ".git-credentials", "hosts.yml", "mcp.json", "keychains", "cookies", "launchagents", "launchdaemons", "login data", "id_rsa", "id_ed25519", "supabase.json", ".claude.json"]
     /// Files that hold keys or logins, or that run by themselves. They never travel, not even when added by hand, in either direction.
     static func refused(_ path: String) -> Bool {
-        let parts = path.lowercased().split(separator: "/").map(String.init); guard let last = parts.last else { return true }
+        let parts = plain(path).utf8.split(separator: 0x2F).compactMap(String.init); guard let last = parts.last else { return true }
         return parts.contains(where: sealed.contains) || last.contains("history") || last.contains("credential") || last.contains("session") || last == ".env" || last.hasPrefix(".env.") || ["env", "pem", "key", "p12", "pfx", "keychain", "keychain-db", "kdbx"].contains((last as NSString).pathExtension)
     }
+    /// The disk takes ".ſsh" for ".ssh", so names are compared without case, look-alike forms and invisible characters.
+    private static func plain(_ s: String) -> String {
+        var t = s.precomposedStringWithCompatibilityMapping.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil); t.unicodeScalars.removeAll { $0.properties.isDefaultIgnorableCodePoint }
+        return t.precomposedStringWithCompatibilityMapping.lowercased()
+    }
+    /// Asks the disk for the real name of the closest folder that exists, and checks that too.
+    static func isSealed(_ u: URL) -> Bool {
+        var up = u, rest: [String] = []
+        while up.path != "/", !FileManager.default.fileExists(atPath: up.path) {
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: up.path)) != nil { return true } // a link to nowhere: no telling what it would create
+            rest.insert(up.lastPathComponent, at: 0); up.deleteLastPathComponent()
+        }
+        guard let c = realpath(up.path, nil) else { return true }; defer { free(c) }; let real = String(cString: c)
+        return refused(u.path) || refused(([real] + rest).joined(separator: "/"))
+    }
     /// A path from a suitcase is only used if it stays inside the home folder.
-    static func isInside(_ path: String) -> Bool { !path.isEmpty && !path.hasPrefix("/") && !path.contains("\0") && !path.split(separator: "/", omittingEmptySubsequences: false).contains { $0.isEmpty || $0 == "." || $0 == ".." } }
+    static func isInside(_ path: String) -> Bool { !path.isEmpty && !path.hasPrefix("/") && !path.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        // A mark that joins the slash before it hides that slash from Swift, but not from the disk.
+        && path.utf8.count { $0 == 0x2F } == path.count { $0 == "/" } && !path.split(separator: "/", omittingEmptySubsequences: false).contains { $0.isEmpty || $0 == "." || $0 == ".." } }
 }
 
 /// Looks for keys and passwords in a file that is allowed to travel.
 enum Scanner {
-    struct Finding: Equatable { var line: Int, what: String }
+    /// Line 0 stands for the whole file.
+    struct Finding: Equatable { var line: Int, what: String; var words: String { line == 0 ? what : "line \(line) " + (what.hasPrefix("is ") ? what : "looks like it holds " + what) } }
+    private static let names = "(?:token|secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|auth[_-]?key|private[_-]?key|credentials?)"
+    /// Eight characters or more that are not a whole true/false/null, a variable, a command, a path, a colour, a placeholder or the start of a list.
+    private static let value = #"(?:'(?=\$)|["']?(?!\$[A-Za-z_({]))(?!(?:true|false|null|none|undefined)(?![^\s"',;}\])])|~/|\.{0,2}/[A-Za-z.][\w.-]*(?:/|["'\s]|$)|#[0-9a-fA-F]{3,8}(?![^\s"',;}\])])|<[^>]*>|[\[{(]+(?:["'\s]|$)|\()[^\s"']{8,}"#
     private static let known: [(String, String)] = [
         (#"-----BEGIN [A-Z ]*PRIVATE KEY"#, "a private key"), (#"\b(sk|rk|pk)[-_](live|test|proj|ant|or)[-_][A-Za-z0-9_-]{8,}"#, "an API key"), (#"\bsk-[A-Za-z0-9_-]{20,}"#, "an API key"),
         (#"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{20,}|sbp_[a-f0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|ph[xc]_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{16,}|nfp_[A-Za-z0-9]{20,}|sntrys_[A-Za-z0-9_=+/-]{20,})"#, "an access token"),
         (#"\b(AKIA|ASIA)[A-Z0-9]{16}\b"#, "an AWS key"), (#"\bAIza[A-Za-z0-9_-]{30,}"#, "a Google key"), (#"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\."#, "a signed token"),
         (#"://[^/\s:@"']+:[^/\s@"'$]{3,}@"#, "a password in an address"),
-        (#"(?i)(token|secret|passw(or)?d|passwd|api_?key|access_?key|auth_?key|private_?key|credentials?)[A-Za-z0-9_]*["']?\s*[:=]\s*["']?(?=[^\s"']{8,})(?![$~/(<{\[]|true|false|null)[^\s"']*"#, "a password or key")]
+("(?i)" + names + #"[A-Za-z0-9_]*["']?\s*[:=]\s*"# + value, "a password or key"),
+        // fish and tmux: set -gx NAME value, set-environment -g NAME value
+        (#"(?i)\bset(?:env|-environment)?\s+(?:-\S+\s+)*\w*"# + names + #"\w*\s+"# + value, "a password or key"),
+        ("(?i)--?" + names + #"[\s=]+"# + value, "a password or key"),
+        (#"(?i)authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+"# + value, "a login")]
     private static let rules = known.map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
+    /// A file that can't be read as text can't be checked, so it is held back.
+    static func look(_ data: Data?) -> [Finding] {
+        guard let data else { return [Finding(line: 0, what: "it could not be read")] }
+        let wide = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        guard let t = String(data: data, encoding: wide ? .utf16 : .utf8), !t.contains("\0") else { return [Finding(line: 0, what: "it is not plain text, so it can't be checked")] }
+        return look(t)
+    }
     static func look(_ text: String) -> [Finding] {
         text.components(separatedBy: .newlines).enumerated().compactMap { i, l in
-            guard l.utf16.count < 20_000 else { return Finding(line: i + 1, what: "a very long line that can't be checked") }
+            guard l.utf16.count < 20_000 else { return Finding(line: i + 1, what: "is too long to be checked") }
             return rules.first { $0.0.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) != nil }.map { Finding(line: i + 1, what: $0.1) }
         }
     }

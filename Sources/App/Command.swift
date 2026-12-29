@@ -11,7 +11,7 @@ enum Command {
                 let s = store.state, all = Suitcase.candidates(home: packHome, added: s.added), take = all.filter { $0.byDefault ? !s.off.contains($0.id) : s.on.contains($0.id) }
                 let m = try Suitcase.pack(Engine.chosen(Inventory.look()) { !s.off.contains($0) }, files: take.map(\.path), home: packHome, to: u)
                 print("Packed \(m.files.count) files, \(m.casks.count) apps, \(m.formulae.count) programs, \(m.extensions.count) extensions and \(m.settings.count) settings")
-                for c in all where !take.contains(c) { print("Held back ~/\(c.path)" + (c.findings.first.map { ": line \($0.line) looks like it holds \($0.what)" } ?? "")) }
+                for c in all where !take.contains(c) { print("Held back ~/\(c.path)" + (c.findings.first.map { ": " + $0.words } ?? "")) }
             } else {
                 let m = try Suitcase.open(u); print("Packed \(m.made.formatted(date: .long, time: .shortened))")
                 for x in Suitcase.arrivals(m, from: u, home: unpackHome) { print("\(x.change)\t~/\(x.path)") }

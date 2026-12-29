@@ -36,7 +36,7 @@ struct Section: Identifiable, Equatable { var title: String, items: [Item]; var 
         func names(_ t: String, _ k: String, _ n: [String]) -> Section { Section(title: t, items: n.map { Item(id: k + ":" + $0, title: $0) }) }
         var out = [names("Apps from Homebrew", "cask", m.casks), names("Command line programs", "formula", m.formulae), names("VS Code extensions", "ext", m.extensions)]
         out += Rules.Group.allCases.map { g in Section(title: g.rawValue, items: f.filter { $0.group == g }.map { c in
-            Item(id: c.id, title: (c.path as NSString).lastPathComponent, detail: "~/" + c.path, warning: c.findings.first.map { "Line \($0.line) looks like it holds \($0.what)" + (c.findings.count > 1 ? ", and \(c.findings.count - 1) more" : "") }, on: c.byDefault) }) }
+            Item(id: c.id, title: (c.path as NSString).lastPathComponent, detail: "~/" + c.path, warning: c.findings.first.map { $0.words.prefix(1).uppercased() + $0.words.dropFirst() + (c.findings.count > 1 ? ", and \(c.findings.count - 1) more" : "") }, on: c.byDefault) }) }
         out.append(Section(title: "macOS settings", items: Unpack.settings(m, home: packHome).map { Item(id: $0.0.id, title: $0.0.title, detail: words($0.1)) }))
         out.append(Section(title: "Apps to install by hand", items: m.byHand.map { Item(id: "app:" + $0.name, title: $0.name, detail: $0.store == nil ? nil : "App Store") }, note: "Homebrew didn’t install these. Valigia packs their names as a reminder, not the apps."))
         return out.filter { !$0.items.isEmpty }

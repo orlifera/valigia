@@ -9,6 +9,8 @@
 **Decisions**
 - Files are allowed one by one. A second list refuses keys, logins, histories and programs that start by themselves, in both directions, and wins over everything else.
 - The check for keys names the line and the kind, never the value.
+- What can’t be read as text can’t be checked, so it is held back too.
+- Names are compared the way the disk does it, and the real folder behind a link is checked before reading or writing. Otherwise `.ſsh` or a link could lead into `.ssh`.
 - A suitcase is not trusted. Paths have to stay in the home folder, contents have to match their checksum, and files off the list are switched off until someone ticks them.
 - A Brewfile is code that Homebrew runs. So Valigia never runs the one in a suitcase, but writes a new one from names it has checked.
 - Homebrew runs in Terminal and asks first, because it may need a password and people should see what it does.
