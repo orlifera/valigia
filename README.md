@@ -37,7 +37,7 @@ You see what is new, the same or different before anything changes. What gets re
 
 Homebrew does its part in a Terminal window, after showing you the list. On a Mac without Homebrew, get it from [brew.sh](https://brew.sh) first.
 
-**Not tested yet:** a complete move to a second Mac. Packing was tested on a real Mac, unpacking and undo in a separate folder on the same one. Not included: documents, projects, app data, licences and passwords.
+**Not tested yet:** a complete move to a second Mac. Packing was tested on a real Mac. Unpacking and undo were tested in a separate folder on the same one, with a stand-in for the macOS settings. Three steps have not been run for real: replacing files in your own home folder, changing macOS settings, and installing with Homebrew in Terminal. Not included: documents, projects, app data, licences and passwords.
 
 ## Install
 
