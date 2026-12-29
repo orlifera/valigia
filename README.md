@@ -1,0 +1,66 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="112" alt="">
+
+# Valigia
+
+**Pack your Mac's apps and settings into one folder, and unpack them on the next Mac.**
+
+Native Swift, for macOS 26 and later on Apple silicon.
+
+<img src="docs/images/pack.webp" width="720" alt="The Pack list: apps, programs, extensions and settings files, with one file held back because a line looks like a password">
+
+</div>
+
+*Valigia* is Italian for *suitcase*. What you get is a plain folder: a list, a `Brewfile` and copies of your files. You can read all of it, and a copy of Homebrew can use the `Brewfile` without Valigia.
+
+## What comes along
+
+- **Apps and programs** from Homebrew, and VS Code extensions, by name
+- **Settings files** of your shell, Git, terminal, editors and Claude Code
+- **macOS settings** for the Dock, Finder, keyboard and screenshots
+- **Looks:** fonts, wallpapers in `~/Pictures/Wallpapers`, and the settings of Cornice, Tavolozza, Lanterna, Oblò, Persiana, Vetrata and Portineria
+- **A reminder** of the apps that Homebrew didn't install
+- **Your own additions,** with *Add a file…*
+
+## What stays home
+
+Only [files on a list](Sources/Core/Rules.swift) are offered, never whole folders. SSH keys, `.env` files, shell history and the logins of tools such as `gh` and `npm` never travel, not even when you add them by hand.
+
+Valigia also reads each settings file for passwords and keys. A file with a suspicious line is held back, and you see which line. You can still tick it. No such check finds everything, so keep the suitcase somewhere private.
+
+## Unpacking
+
+<img src="docs/images/unpack.webp" width="720" alt="The Unpack list: each file is marked as new, the same or replacing yours">
+
+You see what is new, the same or different before anything changes. What gets replaced is saved first, and *Undo last* brings it back. Paths inside your files move to the new home folder.
+
+Homebrew does its part in a Terminal window, after showing you the list. On a Mac without Homebrew, get it from [brew.sh](https://brew.sh) first.
+
+**Not tested yet:** a complete move to a second Mac. Packing was tested on a real Mac, unpacking and undo in a separate folder on the same one. Not included: documents, projects, app data, licences and passwords.
+
+## Install
+
+    brew install xcodegen
+    ./scripts/install.sh         # build, sign with your own certificate if you have one, install
+
+## In scripts
+
+    alias valigia=/Applications/Valigia.app/Contents/MacOS/Valigia
+    valigia pack ~/Desktop/suitcase
+    valigia show ~/Desktop/suitcase      # what would be new, the same or different here
+
+## Privacy
+
+No account, and Valigia itself never uses the network. Homebrew does, when you install with it. Backups and settings are in `~/Library/Application Support/Valigia`.
+
+## Work on it
+
+    ./scripts/test.sh
+    xcodegen && open Valigia.xcodeproj
+
+Set `VALIGIA_DATA=/some/folder` to unpack into that folder and leave your Mac alone, and `VALIGIA_HOME=/some/home` to pack another home folder.
+
+`Sources/Core` holds the rules, the check for keys, packing, unpacking and undo, and is covered by `Tests`. To let another file travel, add it to `Rules.allowed`. The reasons behind it all are in [docs/design.md](docs/design.md).
+
+Push a tag like `v1.0.0` and GitHub builds a release. `scripts/deploy-site.sh` then publishes `site/` with it. A build from `install.sh` contains the name on your certificate, so don't share it.
