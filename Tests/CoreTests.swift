@@ -107,4 +107,21 @@ final class CoreTests: XCTestCase {
         let s = try JSONDecoder().decode(AppState.self, from: Data(#"{"off":["a"]}"#.utf8))
         XCTAssertEqual(s.off, ["a"]); XCTAssertEqual(s.on, []); XCTAssertEqual(s.added, [])
     }
+    func testAnEmptySettingsFileKeepsEveryDefault() throws { XCTAssertEqual(try JSONDecoder().decode(AppState.self, from: Data("{}".utf8)), AppState()) }
+    func testAChoiceMeansTheSameFileOnBothMacs() throws {
+        try put(".config/nvim/lua/a/b.lua", "x"); try put(".config/nvim/notes.txt", "x"); try put(".zshrc", "x"); try put(".vimrc", "x"); try put(".zshrc", "mine", new); try put(".vimrc", "x", new)
+        let c = Suitcase.candidates(home: old); XCTAssertEqual(c.map(\.id), ["file:.zshrc", "file:.vimrc", "file:.config/nvim/lua/a/b.lua"], "folders inside folders are searched, for Lua files only")
+        let a = Suitcase.arrivals(try Suitcase.pack(Manifest(), files: c.map(\.path), home: old, to: bag), from: bag, home: new)
+        XCTAssertEqual(a.map(\.id), c.map(\.id)); XCTAssertEqual(a.map(\.byDefault), [true, false, true], "what is there already is not offered")
+    }
+    func testBadNamesInASuitcaseAreDropped() throws {
+        var m = Manifest(); m.taps = ["me/tap", "a b"]; m.formulae = ["jq", "x\"; system(\"id\")"]; m.casks = ["../x"]; m.extensions = ["me.theme"]
+        _ = try Suitcase.pack(m, files: [], home: old, to: bag); let o = try Suitcase.open(bag)
+        XCTAssertEqual([o.taps, o.formulae, o.casks, o.extensions], [["me/tap"], ["jq"], [], ["me.theme"]])
+    }
+    func testWarningsSayWhereAndWhat() {
+        XCTAssertEqual(Scanner.look("a\nPASSWORD=" + "hunter2hunter2").map(\.words), ["line 2 looks like it holds a password or key"])
+        XCTAssertEqual(Scanner.Finding(line: 3, what: "is too long to check").words, "line 3 is too long to check"); XCTAssertEqual(Scanner.Finding(line: 0, what: "can't be read").words, "can't be read")
+    }
+    func testNothingToUndoOnANewMac() { XCTAssertNil(Unpack.last(saved)) }
 }

@@ -18,7 +18,7 @@ enum Rules {
         (.fonts, ["ttf", "otf", "ttc"].map { "Library/Fonts/*.\($0)" })]
 
     static func group(of path: String) -> Group? { allowed.first { $0.paths.contains { matches(path, $0) } }?.group }
-    static func matches(_ path: String, _ pattern: String) -> Bool { fits(path.split(separator: "/", omittingEmptySubsequences: false)[...], pattern.split(separator: "/")[...]) }
+    static func matches(_ path: String, _ pattern: String) -> Bool { fits(ArraySlice(path.split(separator: "/", omittingEmptySubsequences: false)), ArraySlice(pattern.split(separator: "/"))) }
     private static func fits(_ p: ArraySlice<Substring>, _ q: ArraySlice<Substring>) -> Bool {
         guard let want = q.first else { return p.isEmpty }
         if want == "**" { return (0...min(p.count, 6)).contains { fits(p.dropFirst($0), q.dropFirst()) } }
