@@ -8,7 +8,7 @@
 
 **Pack your Mac's apps and settings into one folder, and unpack them on the next Mac.**
 
-Native Swift, for macOS 26 and later on Apple silicon.
+Native Swift, for macOS 26 and later on Apple silicon. There is a [version for Windows 11](docs/windows.md) too, in beta.
 
 <img src="docs/images/pack.webp" width="720" alt="The Pack list: apps, programs, extensions and settings files, with one file held back because a line looks like a password">
 
@@ -45,6 +45,8 @@ Homebrew does its part in a Terminal window, after showing you the list. On a Ma
 
     brew install xcodegen
     ./scripts/install.sh         # build, sign with your own certificate if you have one, install
+
+For Windows, see [Valigia for Windows](docs/windows.md). It moves from one PC to another, not from a Mac.
 
 ## In scripts
 
