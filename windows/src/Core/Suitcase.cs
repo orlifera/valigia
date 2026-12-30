@@ -44,10 +44,12 @@ public sealed record Manifest
 public sealed class Problem(string words) : Exception(words);
 
 /// A file on this PC that may travel.
-public sealed record Candidate(string Path, Group Group, long Size, IReadOnlyList<Finding> Findings)
+public sealed record Candidate(string Path, Group Group, long Size, IReadOnlyList<Finding> Findings, string Sha = "")
 {
     public string Id => "file:" + Path;
     public bool ByDefault => Findings.Count == 0 && Group != Group.Ssh;
+    /// What a yes to a file with a suspicious line belongs to: this content and no other.
+    public string? Risk => Findings.Count == 0 ? null : Sha;
 }
 public enum Change { New, Same, Different, Damaged, Blocked }
 /// A file in a suitcase, compared with this PC.
@@ -55,8 +57,9 @@ public sealed record Arrival(string Path, Group Group, Change Change)
 {
     public string Id => "file:" + Path;
     public bool Usable => Change is Change.New or Change.Different;
-    /// Files outside Valigia's own list, and SSH, are only put in place if you say so.
-    public bool ByDefault => Usable && Group is not (Group.Yours or Group.Ssh);
+    /// A suitcase can come from someone else, so what can run commands is only put in place if you say so, file by file.
+    public bool CanRun => Rules.CanRun(Path);
+    public bool ByDefault => Usable && !CanRun;
 }
 
 public static class Suitcase
@@ -73,7 +76,7 @@ public static class Suitcase
         void Offer(string path, Group g)
         {
             if (Rules.Open(path, home) is not { } real || new FileInfo(real) is not { Exists: true, Length: <= Limit } f || !seen.Add(path)) return;
-            found.Add(new(path, g, f.Length, Check(g, g == Group.Wallpapers ? null : Disk.Read(real))));
+            var d = g == Group.Wallpapers ? null : Disk.Read(real); found.Add(new(path, g, f.Length, Check(g, d), d == null ? "" : Sha(d)));
         }
         foreach (var (g, patterns) in Rules.Allowed) foreach (var p in patterns) foreach (var f in Expand(p, home)) Offer(f, g);
         foreach (var p in added ?? []) Offer(p, Group.Yours);
@@ -92,8 +95,8 @@ public static class Suitcase
         catch (Exception e) when (Disk.IsTrouble(e)) { return []; }
     }
 
-    /// Writes a new folder. Never writes into one that is there already. `despite` are the files someone ticked although a line looked like a key.
-    public static Manifest Pack(Manifest m, IEnumerable<string> files, Home home, string folder, IReadOnlySet<string>? despite = null)
+    /// Writes a new folder. Never writes into one that is there already. `despite` has the files someone ticked although a line looked like a key, with the checksum of what they saw.
+    public static Manifest Pack(Manifest m, IEnumerable<string> files, Home home, string folder, IReadOnlyDictionary<string, string>? despite = null)
     {
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)); if (Path.Exists(folder)) throw new Problem("There is already something with that name. Choose another.");
         var part = Path.Combine(Path.GetDirectoryName(folder)!, $".{Path.GetFileName(folder)}.part-{Guid.NewGuid().ToString("N")[..6]}");
@@ -104,7 +107,7 @@ public static class Suitcase
             {
                 if (Rules.Open(p, home) is not { } from || Disk.Read(from) is not { } d) throw new Problem($"{Windows(p)} could not be read.");
                 // The file may have changed since the list was made.
-                if (despite?.Contains(p) != true && Check(Rules.GroupOf(p) ?? Group.Yours, d) is [var bad, ..]) throw new Problem($"Nothing was packed. {Windows(p)} has changed: {bad.Words}. Press F5 to look again.");
+                if ((despite?.TryGetValue(p, out var seen) != true || seen != Sha(d)) && Check(Rules.GroupOf(p) ?? Group.Yours, d) is [var bad, ..]) throw new Problem($"Nothing was packed. {Windows(p)} has changed: {bad.Words}. Press F5 to look again.");
                 var to = Path.Combine(part, "files", Path.Combine(p.Split('/'))); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllBytes(to, d); packed.Add(new(p, Sha(d), d.Length));
             }
             m = m.Clean() with { Home = home.Root, Files = packed };
@@ -131,6 +134,8 @@ public static class Suitcase
         if (Rules.Open(f.Path, home) is not { } to || Directory.Exists(to)) return new(f.Path, g, Change.Blocked);
         return new(f.Path, g, !File.Exists(to) ? Change.New : Disk.Read(to) is { } old && old.AsSpan().SequenceEqual(d) ? Change.Same : Change.Different);
     })];
+    /// The mark of the web on a suitcase, when its list or any of its files has one.
+    public static int? Mark(string folder, Manifest m) => m.Files.Select(f => Path.Combine(folder, "files", Path.Combine(f.Path.Split('/')))).Prepend(Path.Combine(folder, List)).Max(Disk.Mark);
     /// The file as it will be on this PC. Null if it is not what was packed.
     public static byte[]? Content(Manifest.File f, Manifest m, string folder, Home home)
     {

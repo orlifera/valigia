@@ -22,7 +22,7 @@ public static class Unpack
     {
         var place = Path.Combine(backups, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture)); var r = new Receipt(); int done = 0; var problems = new List<string>();
         for (int i = 2; Path.Exists(place); i++) place = $"{place}-{i}";
-        Directory.CreateDirectory(place); m = m.Clean();
+        Directory.CreateDirectory(place); m = m.Clean(); var mark = Suitcase.Mark(folder, m);
         // The receipt is written before every change, so that a crash in between can be undone too.
         void Write() => Disk.Write(Path.Combine(place, Note), JsonSerializer.SerializeToUtf8Bytes(r, Store<Receipt>.Json));
         foreach (var a in Suitcase.Arrivals(m, folder, home).Where(a => chosen.Contains(a.Id) && a.Change != Change.Same))
@@ -35,6 +35,7 @@ public static class Unpack
                 bool old = File.Exists(to); if (old) { var copy = Copy(place, a.Path); Directory.CreateDirectory(Path.GetDirectoryName(copy)!); File.Copy(to, copy); }
                 r.Files.Add(new(a.Path, old, Suitcase.Sha(d))); Write();
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!); Disk.Write(to, d); done++;
+                if (mark != null && a.CanRun) try { Disk.SetMark(to, mark); } catch (Exception e) when (Disk.IsTrouble(e)) { problems.Add($"{name} could not be marked as coming from the internet."); }
             }
             catch (Exception e) when (Disk.IsTrouble(e)) { problems.Add($"{name}: {e.Message}"); }
         }
@@ -69,7 +70,7 @@ public static class Unpack
         {
             var name = Suitcase.Windows(f.Path);
             if (Rules.Open(f.Path, home) is not { } to || Disk.Read(to) is not { } now || Suitcase.Sha(now) != f.Wrote) { problems.Add($"{name} changed since, so it was left as it is."); continue; }
-            try { if (f.Existed) Disk.Write(to, File.ReadAllBytes(Copy(place, f.Path))); else File.Delete(to); done++; }
+            try { if (f.Existed) { var copy = Copy(place, f.Path); Disk.Write(to, File.ReadAllBytes(copy)); if (Disk.Mark(to) != Disk.Mark(copy)) Disk.SetMark(to, Disk.Mark(copy)); } else File.Delete(to); done++; }
             catch (Exception e) when (Disk.IsTrouble(e)) { problems.Add($"{name}: {e.Message}"); }
         }
         foreach (var s in Enumerable.Reverse(r.Settings))

@@ -1,15 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows;
 using Kit;
 using Valigia.Core;
 
 namespace Valigia;
 
-/// An invented PC, for pictures. VALIGIA_SHOW picks the screen: pack, unpack, empty, nowinget or results.
+/// An invented PC, for pictures. VALIGIA_SHOW picks the screen: pack, unpack, empty, nowinget, results, web or look.
 static class Sample
 {
     static readonly string[] Terminal = ["AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json"];
+    public static UIElement Look()
+    {
+        var g = Preview.Content(new Item("", "profile.ps1", @"Documents\PowerShell"), Diff.Of("Import-Module posh-git\nSet-Alias ll Get-ChildItem\n$env:EDITOR = 'notepad'\n"u8.ToArray(), "Import-Module posh-git\nSet-Alias ll Get-ChildItem\n$env:EDITOR = 'code --wait'\nfunction gs { git status --short }\n"u8.ToArray())); g.Height = 420; return g;
+    }
     public static void Fill(Engine e, MainWindow w)
     {
         var show = Host.Env("SHOW") ?? "pack";
@@ -28,6 +33,6 @@ static class Sample
         w.OpenSections(show == "results" ? [Lists.Programs, Lists.ByHand] : [Group.Shell.Title(), Lists.Windows]);
         var here = new Manifest { Programs = show == "results" ? ["7zip.7zip", "Git.Git", "Microsoft.PowerShell", "Microsoft.VisualStudioCode", "Notepad++.Notepad++"] : ["7zip.7zip"], Extensions = m.Extensions };
         if (show == "results") e.Pretend("program:OpenJS.NodeJS.LTS", "The download was not what winget expected", "Installed 4 programs. 1 failed: OpenJS.NodeJS.LTS. The list says why.");
-        e.Receive(m, [.. files.Select(f => new Arrival(f.Path, f.Group, changes.Dequeue()))], here, "");
+        e.Receive(m, [.. files.Select(f => new Arrival(f.Path, f.Group, changes.Dequeue()))], here, "", show == "web");
     }
 }

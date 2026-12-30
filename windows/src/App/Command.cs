@@ -22,9 +22,9 @@ static class Command
         var e = new Engine(); var folder = Path.GetFullPath(a[1]);
         if (verb == "pack")
         {
-            var all = Suitcase.Candidates(e.From, e.Store.State.Added); var take = all.Where(c => e.Store.State.Takes(c.Id, c.ByDefault)).ToList();
+            var all = Suitcase.Candidates(e.From, e.Store.State.Added); var take = all.Where(c => e.Store.State.Takes(c)).ToList();
             var found = Inventory.Look(e.From, new WindowsSettings()); if (!found.Winget) Console.WriteLine("winget isn’t on this PC, so no programs are packed");
-            var m = Suitcase.Pack(found.Only(id => e.Store.State.Takes(id, true)), take.Select(c => c.Path), e.From, folder, take.Where(c => c.Findings.Count > 0).Select(c => c.Path).ToHashSet());
+            var m = Suitcase.Pack(found.Only(id => e.Store.State.Takes(id, true)), take.Select(c => c.Path), e.From, folder, take.Where(c => c.Findings.Count > 0).ToDictionary(c => c.Path, c => c.Sha));
             Console.WriteLine($"Packed {m.Files.Count} files, {m.Programs.Count} programs, {m.Extensions.Count} extensions and {m.Settings.Count} settings");
             foreach (var c in all.Except(take)) Console.WriteLine($"Held back {Suitcase.Windows(c.Path)}" + (c.Findings is [var f, ..] ? ": " + f.Words : ""));
         }

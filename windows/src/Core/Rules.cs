@@ -33,6 +33,11 @@ public static partial class Rules
         (Group.Wallpapers, [.. new[] { "jpg", "jpeg", "png", "heic", "webp", "tiff" }.Select(x => "Pictures/Wallpapers/*." + x)]),
     ];
 
+    /// Files on the list that are only data. Any other can run commands, or tell a program to: a shell profile, a Git alias, an
+    /// editor's terminal, instructions for Claude Code. Those wait for a tick of their own when they arrive.
+    static readonly string[] Harmless = [".gitignore", ".gitignore_global", ".gitattributes", ".gitmessage", ".config/git/ignore", ".config/git/attributes", ".editorconfig", "AppData/Roaming/fd/ignore", "AppData/Roaming/lsd/*.yaml", "AppData/Roaming/bat/themes/*.tmTheme", Packages + "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe/LocalState/settings.json", "AppData/Roaming/Code/User/snippets/*", "AppData/Roaming/Cursor/User/snippets/*"];
+    public static bool CanRun(string path) => GroupOf(path) is not (Group.Looks or Group.Wallpapers) && !Harmless.Any(h => Matches(path, h));
+
     public static Group? GroupOf(string path) => Allowed.Where(a => a.Paths.Any(p => Matches(path, p))).Select(a => (Group?)a.Group).FirstOrDefault();
     public static bool Matches(string path, string pattern) => Fits(path.Split('/'), pattern.Split('/'));
     static bool Fits(ReadOnlySpan<string> p, ReadOnlySpan<string> q)

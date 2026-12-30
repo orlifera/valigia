@@ -33,6 +33,7 @@ sealed class Engine
     // Unpacking
     public string? Folder { get; private set; }
     public Manifest? Arrived { get; private set; }
+    public bool FromWeb { get; private set; }
     public IReadOnlyList<Section> Incoming { get; private set; } = [];
     readonly HashSet<string> ticked = [];
     /// What the user ticked or unticked in this suitcase. It stays when the list is made again after a change.
@@ -51,7 +52,7 @@ sealed class Engine
     public void Say(string? message) { Message = message; Touched?.Invoke(); }
     void Say(Exception e) { if (e is not Problem) Here.Log(e.ToString()); Say(e.Message); }
 
-    public bool IsOn(Item i) => Store.State.Takes(i.Id, i.On);
+    public bool IsOn(Item i) => Store.State.Takes(i);
     public void Set(IEnumerable<Item> items, bool on) { Store.Update(s => s.Set(items, on)); Touched?.Invoke(); }
     HashSet<string> Taken => [.. Sections.SelectMany(s => s.Items).Where(IsOn).Select(i => i.Id)];
     public long Size { get { var on = Taken; return files.Where(f => on.Contains(f.Id)).Sum(f => f.Size); } }
@@ -72,7 +73,7 @@ sealed class Engine
         var on = Taken; var take = files.Where(f => on.Contains(f.Id)).ToList(); Busy = true; Say((string?)null);
         try
         {
-            var m = await Task.Run(() => Suitcase.Pack(found.Only(on.Contains), take.Select(f => f.Path), From, to, take.Where(f => f.Findings.Count > 0).Select(f => f.Path).ToHashSet())); Busy = false;
+            var m = await Task.Run(() => Suitcase.Pack(found.Only(on.Contains), take.Select(f => f.Path), From, to, take.Where(f => f.Findings.Count > 0).ToDictionary(f => f.Path, f => f.Sha))); Busy = false;
             Say($"Packed {Count(m.Files.Count, "file")} and the names of {Count(m.Programs.Count, "program")} into “{Path.GetFileName(to)}”.");
             if (Here.CustomData == null) Host.Reveal(to);
         }
@@ -94,16 +95,22 @@ sealed class Engine
         Busy = true; Asking = null; if (!quiet) { results.Clear(); choices.Clear(); Say((string?)null); }
         try
         {
-            var (m, a, now) = await Task.Run(() => { var m = Suitcase.Open(folder); return (m, Suitcase.Arrivals(m, folder, To), Inventory.Look(To, here)); });
-            Busy = false; Receive(m, a, now, folder);
+            var (m, a, now, web) = await Task.Run(() => { var m = Suitcase.Open(folder); return (m, Suitcase.Arrivals(m, folder, To), Inventory.Look(To, here), Suitcase.Mark(folder, m) != null); });
+            Busy = false; Receive(m, a, now, folder, web);
         }
         catch (Exception e) { Busy = false; Say(e); }
     }
-    public void Receive(Manifest m, IReadOnlyList<Arrival> a, Manifest now, string folder)
+    public void Receive(Manifest m, IReadOnlyList<Arrival> a, Manifest now, string folder, bool web)
     {
-        Folder = folder; Arrived = m; var (sections, on) = Lists.Unpacking(m, a, now, settings); Incoming = sections; ticked.Clear(); ticked.UnionWith(on);
+        Folder = folder; Arrived = m; var (sections, on) = Lists.Unpacking(m, a, now, settings, FromWeb = web); Incoming = sections; ticked.Clear(); ticked.UnionWith(on);
         foreach (var i in sections.SelectMany(s => s.Free)) if (choices.TryGetValue(i.Id, out bool yes)) { if (yes) ticked.Add(i.Id); else ticked.Remove(i.Id); }
         CanUndo = Unpack.Last(Backups) != null; Changed?.Invoke();
+    }
+    /// The lines of a file as it would be here, next to those of the one it replaces. Null when it is not text.
+    public IReadOnlyList<Diff.Line>? Compare(Item i)
+    {
+        if (Arrived is not { } m || Folder is not { } from || m.Files.FirstOrDefault(f => "file:" + f.Path == i.Id) is not { } f || Suitcase.Content(f, m, from, To) is not { } d) return null;
+        return Diff.Of(Rules.Open(f.Path, To) is { } to && File.Exists(to) ? Disk.Read(to) : null, d);
     }
     public bool IsTicked(Item i) => ticked.Contains(i.Id);
     public void Tick(IEnumerable<Item> items, bool on) { foreach (var i in items.Where(i => !i.Fixed)) { choices[i.Id] = on; if (on) ticked.Add(i.Id); else ticked.Remove(i.Id); } Asking = null; Touched?.Invoke(); }

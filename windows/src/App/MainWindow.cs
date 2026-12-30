@@ -15,7 +15,7 @@ namespace Valigia;
 
 sealed class MainWindow : Window
 {
-    const string Key = "\uE8D7", Down = "\uE70D", Right = "\uE76C", Suitcase = "\uE821", Tick = "\uE73E";
+    const string Key = "\uE8D7", Down = "\uE70D", Right = "\uE76C", Suitcase = "\uE821", Tick = "\uE73E", Warning = "\uE7BA";
     readonly Engine engine;
     readonly HashSet<string> open = [];
     readonly List<SectionView> views = [];
@@ -64,6 +64,7 @@ sealed class MainWindow : Window
         else
         {
             var all = new StackPanel { Margin = new Thickness(20, 8, 20, 8) };
+            if (unpacking && engine.FromWeb) { var t = Ui.Text(Lists.FromWeb); t.Foreground = Orange; t.VerticalAlignment = VerticalAlignment.Center; var line = Ui.Line(10, Ui.Glyph(Warning, 16, Orange), t); line.Margin = new Thickness(9, 10, 8, 10); all.Children.Add(line); all.Children.Add(Ui.Divider()); }
             foreach (var s in sections) { var v = new SectionView(this, s); views.Add(v); all.Children.Add(v.View); }
             scroll.Content = all; middle.Child = scroll;
         }
@@ -130,7 +131,12 @@ sealed class MainWindow : Window
             if (s.Free.Any())
             {
                 mark = all = new CheckBox { MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(all, s.Title);
-                w.Hear(all, _ => { var easy = s.Easy.ToList(); bool on = !easy.All(IsOn); if (on) Set(easy, true); else Set(s.Free, false); w.Touch(); });
+                w.Hear(all, _ =>
+                {
+                    var easy = s.Easy.ToList(); if (!easy.All(IsOn)) Set(easy, true); else if (s.Free.Any(IsOn)) Set(s.Free, false);
+                    else w.open.Add(s.Title); // only things that want a tick of their own: show them
+                    w.Touch();
+                });
             }
             else { mark = Ui.Glyph(s.Items.Count == 0 ? "\uE946" : ByHand ? "\uE8FD" : Tick, 14); mark.Margin = new Thickness(3, 0, 0, 0); }
             var name = Ui.Text(s.Title, 15, bold: true); name.VerticalAlignment = VerticalAlignment.Center;
@@ -166,6 +172,7 @@ sealed class MainWindow : Window
             var trouble = w.unpacking ? w.engine.Failure(i) : null;
             if ((i.Warning ?? trouble) is { } warning) { Add(Ui.Glyph(i.Warning != null && !w.unpacking ? Key : "\uE7BA", 13, Orange)); Add(Say(warning, Orange)); }
             else if (i.State is { } state) Add(Say(state, faint: state != "Replaces yours"));
+            if (w.unpacking && i.Id.StartsWith("file:") && !i.Fixed && Valigia.Core.Rules.GroupOf(i.Id[5..]) != Group.Wallpapers) { var look = Ui.Button("Look", () => Preview.Show(w, i, w.engine.Compare(i))); look.Padding = new Thickness(10, 3, 10, 4); AutomationProperties.SetName(look, "Look at " + i.Title); Add(look); }
             if (i.Store is { } store) Add(Ui.Button("Open Microsoft Store", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-windows-store://pdp/?PFN=" + store) { UseShellExecute = true })?.Dispose()));
             if (!w.unpacking && s.Title == Group.Yours.Title()) Add(Ui.Button("Remove", () => w.engine.Forget(i.Id)));
             Put(end, 2); return g;

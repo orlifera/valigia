@@ -25,7 +25,7 @@ function Hits($folder, $text) {
 $Explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; $Theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $Keyboard = 'HKCU:\Control Panel\Keyboard'
 function Setting($key, $name) { $k = Get-Item $key; if ($k.GetValueNames() -contains $name) { "$($k.GetValue($name)) $($k.GetValueKind($name))" } else { 'none' } }
 
-foreach ($look in 'light', 'dark') { foreach ($show in 'pack', 'unpack', 'results', 'empty', 'nowinget') { Snapshot "$show-$look" '{}' @{ VALIGIA_LOOK = $look; VALIGIA_SHOW = $show } } }
+foreach ($look in 'light', 'dark') { foreach ($show in 'pack', 'unpack', 'results', 'empty', 'nowinget', 'web', 'look') { Snapshot "$show-$look" '{}' @{ VALIGIA_LOOK = $look; VALIGIA_SHOW = $show } } }
 
 # Two invented people on two invented PCs. Fake keys are put together here, so that no tool takes this file for a leak.
 $ann = 'C:\valigia-test\ann'; $bob = 'C:\valigia-test\bob'; $bags = 'C:\valigia-test\bags'; New-Item -ItemType Directory -Force $bags | Out-Null
@@ -65,9 +65,16 @@ Check 'the extension' (($list.extensions -join ',') -eq 'example.lantern-theme')
 function Packed($name) { ($list.settings | Where-Object name -eq $name).value }
 Check 'the Windows settings' ((Packed 'HideFileExt') -eq 0 -and (Packed 'TaskbarAl') -eq 0 -and (Packed 'AppsUseLightTheme') -eq 0 -and (Packed 'KeyboardSpeed') -eq 20)
 Check 'and nothing else from the registry' (-not ($list.settings | Where-Object { $_.name -notin 'AppsUseLightTheme', 'SystemUsesLightTheme', 'EnableTransparency', 'ColorPrevalence', 'TaskbarAl', 'ShowTaskViewButton', 'SearchboxTaskbarMode', 'TaskbarGlomLevel', 'ShowSecondsInSystemClock', 'TaskbarEndTask', 'HideFileExt', 'Hidden', 'UseCompactMode', 'LaunchTo', 'NavPaneExpandToCurrentFolder', 'ShowRecent', 'ShowFrequent', 'SnapAssist', 'MultiTaskingAltTabFilter', 'KeyboardSpeed', 'KeyboardDelay', 'PrintScreenKeyForSnippingEnabled', 'MouseSensitivity', 'SwapMouseButtons', 'WheelScrollLines' }))
+# A yes to a file with a key is for what is in it now, and for nothing that comes later.
+Press $app $T::CheckBox '.bashrc'; Check 'a held back file can be ticked' ((Ticked $app '.bashrc') -eq 'On'); $state = Get-Text "$($app.Data)/state.json"
+Check 'the settings remember that without the key' ($state -match 'despite' -and $state -notmatch $key -and $state -notmatch (Get-FileHash "$ann\.bashrc").Hash)
+[Win]::Keys(0x74); Start-Sleep 2; Until 240 { $b = Find $app $T::Button 'Pack * *'; $b -and $b.Current.IsEnabled } | Out-Null; Check 'the yes stays while the file stays' ((Ticked $app '.bashrc') -eq 'On')
+$second = 'ghp_' + ('K3' * 18); Put "$ann\.bashrc" "alias ll='ls -l'`nexport GITHUB_TOKEN=$second`n"
+Press $app $T::Button 'Pack * *'; Check 'a file that changed is not packed on the old yes' ((Until 60 { (Words $app) -match 'Nothing was packed. .bashrc has changed' }) -and @(Get-ChildItem $bags -Directory -Force).Count -eq 1) (Words $app)
+[Win]::Keys(0x74); Start-Sleep 2; Until 240 { $b = Find $app $T::Button 'Pack * *'; $b -and $b.Current.IsEnabled } | Out-Null; Check 'and it is off again, and shown again' ((Ticked $app '.bashrc') -eq 'Off' -and (Words $app) -match '2 held back'); Picture 'consent-gone' | Out-Null
 Press $app $T::Button 'Show SSH addresses'; Check 'SSH is not ticked by itself' ((Ticked $app 'config') -eq 'Off'); Press $app $T::CheckBox 'config'; Check 'and is after a click' ((Ticked $app 'config') -eq 'On')
 Press $app $T::Button 'Pack * *'; Check 'a second suitcase goes next to the first' (Until 60 { (Test-Path "$bag (2)") -and (Words $app) -match 'Packed 6 files' }); $bag = "$bag (2)"
-Check 'with .ssh\config, and no key' ((Hits $bag 'box.example.com') -eq 1 -and (Hits $bag $key) -eq 0 -and -not (Test-Path "$bag\files\.ssh\id_ed25519"))
+Check 'with .ssh\config, and no key' ((Hits $bag 'box.example.com') -eq 1 -and (Hits $bag $key) -eq 0 -and (Hits $bag $second) -eq 0 -and -not (Test-Path "$bag\files\.ssh\id_ed25519"))
 (Window-Of $app).GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Check 'closing the window ends the app' ($app.WaitForExit(10000))
 
 # The command, with every program but jq switched off. winget itself reads the list it writes.
@@ -79,7 +86,7 @@ $said = & $winget import --import-file "$bags\command\winget.json" --no-upgrade 
 Check 'winget can read the list without Valigia' ($said -match 'already installed') $said
 
 # The other PC: some things are different, one is the same, jq is gone.
-& $winget uninstall --id jqlang.jq --exact --silent --disable-interactivity | Out-Null; Check 'jq is gone' (-not (Test-Path $jq))
+$said = & $winget uninstall --id jqlang.jq --exact --source winget --silent --accept-source-agreements --disable-interactivity 2>&1 | Out-String; Check 'jq is gone' (-not (Test-Path $jq)) "$LASTEXITCODE $said"
 Put "$bob\.gitconfig" "[user]`n`tname = Bob Example`n"; Put "$bob\AppData\Roaming\Code\User\keybindings.json" '[]'; Put "$bob\.vimrc" "set ruler`n"
 Set-ItemProperty $Explorer HideFileExt 1 -Type DWord; Remove-ItemProperty $Explorer TaskbarAl; Set-ItemProperty $Theme AppsUseLightTheme 1 -Type DWord; Set-ItemProperty $Keyboard KeyboardSpeed '31' -Type String
 $m = Get-Content "$bag\valigia-windows.json" -Raw | ConvertFrom-Json; $m.programs += 'No.SuchThing'; Put "$bag\valigia-windows.json" ($m | ConvertTo-Json -Depth 5)
@@ -90,14 +97,21 @@ $app = StartApp 'unpack' '{}' @{ VALIGIA_LOOK = 'dark'; VALIGIA_HOME = $bob; VAL
 Check 'the suitcase opens' (Until 240 { $b = Find $app $T::Button 'Put * in place'; $b -and $b.Current.IsEnabled }) (Words $app)
 Front ([Win]::Of($app.Id) | Where-Object { [Win]::Title($_) -eq 'Valigia' } | Select-Object -First 1)
 Check 'looking changes nothing' ((Get-Text "$bob\.gitconfig") -match 'Bob' -and -not (Test-Path "$bob\Documents") -and (Setting $Explorer 'HideFileExt') -eq '1 DWord' -and -not (Test-Path "$($app.Data)/Backups"))
-foreach ($s in 'Shell', 'Git', 'Command line tools', 'Windows settings') { Press $app $T::Button "Show $s" }
+Check 'only settings and programs are ticked' ([bool](Find $app $T::Button 'Put 4 in place'))
+foreach ($s in 'Shell', 'Git', 'Command line tools', 'Editors', 'Windows settings') { Press $app $T::Button "Show $s" }
 $w = Words $app; Check 'it shows what will change' ($w -match 'Replaces yours' -and $w -match 'New' -and $w -match 'Light → Dark' -and $w -match 'Default → Left' -and $w -match 'Hidden → Shown') $w
-Press $app $T::CheckBox '.vimrc'; Picture 'unpack-window' | Out-Null
+Check 'files that can run commands say so, and wait' ($w -match 'can run commands on this PC' -and (Ticked $app 'profile.ps1') -eq 'Off' -and (Ticked $app '.gitconfig') -eq 'Off' -and (Ticked $app '.vimrc') -eq 'Off')
+Press $app $T::CheckBox 'Git'; Check 'the box of a section does not tick them' ((Ticked $app '.gitconfig') -eq 'Off')
+(Find $app $T::Button 'Look at .gitconfig').SetFocus(); [Win]::Keys(0x0D); Start-Sleep 2; Picture 'look' | Out-Null
+$h = [Win]::Of($app.Id) | Where-Object { [Win]::Title($_) -eq '.gitconfig' }; $seen = if ($h) { ($A::FromHandle($h).FindAll($Below, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join "`n" }
+Check 'the difference can be seen first' ($seen -match '\+ .*Ann Example' -and $seen -match '− .*Bob Example') $seen
+[Win]::Keys(0x1B); Start-Sleep 1; Check 'and closed with Escape' (-not ([Win]::Of($app.Id) | Where-Object { [Win]::Title($_) -eq '.gitconfig' }))
+foreach ($f in 'profile.ps1', '.gitconfig', 'settings.json') { Press $app $T::CheckBox $f }; Picture 'unpack-window' | Out-Null
 Check 'SSH waits for a tick here too' ((Find $app $T::CheckBox 'SSH addresses').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off')
 Press $app $T::Button 'Put * in place'; Check 'it says what it did' (Until 240 { (Words $app) -match 'Put 7 things in place' -and (Find $app $T::Button 'Put 0 in place') }) (Words $app); Picture 'unpacked' | Out-Null
 Check 'the profile is there, with the new home folder' ((Get-Text "$bob\Documents\PowerShell\profile.ps1") -eq "Set-Location $bob\work`r`n# marker-lighthouse`r`n")
 Check 'in JSON too' ((Get-Text "$bob\AppData\Roaming\Code\User\settings.json" | ConvertFrom-Json).'terminal.cwd' -eq "$bob\work")
-Check 'Git is replaced' ((Get-Text "$bob\.gitconfig") -match 'Ann'); Check 'what was unticked is not' ((Get-Text "$bob\.vimrc") -eq "set ruler`n"); Check 'nor is SSH put there' (-not (Test-Path "$bob\.ssh"))
+Check 'Git is replaced' ((Get-Text "$bob\.gitconfig") -match 'Ann'); Check 'what was not ticked is not' ((Get-Text "$bob\.vimrc") -eq "set ruler`n"); Check 'nor is SSH put there' (-not (Test-Path "$bob\.ssh"))
 $copies = @(Get-ChildItem "$($app.Data)/Backups" -Directory); Check 'a copy of the replaced file, and only of that' ($copies.Count -eq 1 -and (Get-Text "$($copies[0].FullName)\files\.gitconfig") -match 'Bob' -and @(Get-ChildItem "$($copies[0].FullName)\files" -Recurse -File -Force).Count -eq 1)
 Check 'the registry has the new values, of the right kind' ((Setting $Explorer 'HideFileExt') -eq '0 DWord' -and (Setting $Explorer 'TaskbarAl') -eq '0 DWord' -and (Setting $Theme 'AppsUseLightTheme') -eq '0 DWord' -and (Setting $Keyboard 'KeyboardSpeed') -eq '20 String')
 Check 'a second time there is nothing to do' (-not (Find $app $T::Button 'Put 0 in place').Current.IsEnabled)
@@ -113,6 +127,12 @@ Check 'VS Code (a stand-in) was asked for the extension' ((Get-Text 'C:\valigia-
 Press $app $T::Button 'Undo last'; Check 'undo says what it did' (Until 240 { (Words $app) -match 'Brought back 7 things' }) (Words $app)
 Check 'and everything is as before' ((Get-Text "$bob\.gitconfig") -match 'Bob' -and -not (Test-Path "$bob\Documents\PowerShell\profile.ps1") -and (Setting $Explorer 'HideFileExt') -eq '1 DWord' -and (Setting $Explorer 'TaskbarAl') -eq 'none' -and (Setting $Theme 'AppsUseLightTheme') -eq '1 DWord' -and (Setting $Keyboard 'KeyboardSpeed') -eq '31 String')
 StopApp $app
+
+# The same suitcase, as if it had been downloaded.
+Set-Content "$bag\files\.gitconfig" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+$app = StartApp 'web' '{}' @{ VALIGIA_LOOK = 'light'; VALIGIA_HOME = $bob; VALIGIA_WINGET = 'none'; VALIGIA_OPEN = $bag }
+Check 'a suitcase from the internet says so' (Until 60 { (Words $app) -match 'came from the internet' }) (Words $app); Front ([Win]::Of($app.Id) | Select-Object -First 1); Press $app $T::Button 'Show Git'; Press $app $T::CheckBox '.gitconfig'; Picture 'from-the-web' | Out-Null
+Press $app $T::Button 'Put * in place'; Check 'and Windows knows it of the file too' ((Until 60 { (Get-Text "$bob\.gitconfig") -match 'Ann' }) -and (Until 5 { "$(Get-Content "$bob\.gitconfig" -Stream Zone.Identifier -ErrorAction Ignore)" -match 'ZoneId=3' })); StopApp $app
 
 # A suitcase from a Mac, chosen in the real folder dialog. And a PC without winget.
 $mac = 'C:\valigia-test\from-a-mac'; Put "$mac\valigia.json" ('{"version":1,"made":"2026-01-31T10:00:00Z","home":"' + '/Us' + 'ers/ann","casks":["ghostty"],"files":[]}')

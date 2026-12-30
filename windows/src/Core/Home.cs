@@ -66,5 +66,13 @@ public static class Disk
         try { File.WriteAllBytes(temporary, data); if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
+    const string Stream = ":Zone.Identifier";
+    /// The mark that Windows puts on what came from the internet: 3 for the internet, 4 for a place that is not trusted. Null for none.
+    public static int? Mark(string path)
+    {
+        try { return File.ReadLines(path + Stream).Take(50).Select(l => l.Trim()).Where(l => l.StartsWith("ZoneId=", StringComparison.OrdinalIgnoreCase)).Select(l => int.TryParse(l[7..], out int n) && n is 3 or 4 ? n : (int?)null).FirstOrDefault(n => n != null); }
+        catch (Exception e) when (IsTrouble(e)) { return null; }
+    }
+    public static void SetMark(string path, int? zone) { if (zone is { } n) File.WriteAllText(path + Stream, $"[ZoneTransfer]\r\nZoneId={n}\r\n"); else if (Mark(path) != null) File.Delete(path + Stream); }
     public static bool IsTrouble(Exception e) => e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException;
 }

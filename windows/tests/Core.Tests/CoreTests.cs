@@ -130,7 +130,7 @@ public sealed class CoreTests : IDisposable
     [Fact]
     public void AnUntrustedSuitcase()
     {
-        Put(old, Rc, "good"); Put(old, "odd.txt", "x"); var m = Pack(Rc, "odd.txt"); Assert.Equal([true, false], Suitcase.Arrivals(m, Bag, now).Select(a => a.ByDefault));
+        Put(old, Rc, "good"); Put(old, "odd.txt", "x"); var m = Pack(Rc, "odd.txt"); Assert.Equal([false, false], Suitcase.Arrivals(m, Bag, now).Select(a => a.ByDefault));
         var evil = m with { Files = [.. m.Files, .. new[] { "../evil", "/tmp/evil", "C:/evil", "..\\evil", ".ssh/authorized_keys", ".BASHRC", "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/evil.cmd" }.Select(p => new Manifest.File(p, "", 1))] };
         Assert.Equal(2, Suitcase.Arrivals(evil, Bag, now).Count);
         var f = Path.Combine(Bag, "files", Rc); File.WriteAllText(f, "changed"); Assert.Equal(Change.Damaged, Suitcase.Arrivals(m, Bag, now)[0].Change); Assert.Single(Unpacked(m, Rc).Problems); Assert.Null(Text(now, Rc));
@@ -191,14 +191,14 @@ public sealed class CoreTests : IDisposable
     public void AFileThatChangedSinceTheListIsCheckedAgain()
     {
         Put(old, Rc, "PASSWORD=" + "hunter2hunter2"); Assert.Contains("line 1", Assert.Throws<Problem>(() => Pack(Rc)).Message); Assert.Equal(["Users"], Directory.GetFileSystemEntries(root).Select(Path.GetFileName));
-        Assert.Single(Suitcase.Pack(new Manifest(), [Rc], old, Bag, new HashSet<string> { Rc }).Files);
+        Assert.Single(Suitcase.Pack(new Manifest(), [Rc], old, Bag, new Dictionary<string, string> { [Rc] = Suitcase.Candidates(old)[0].Sha }).Files);
     }
     [Fact]
     public void AChoiceMeansTheSameFileOnBothPcs()
     {
         const string deep = "AppData/Local/nvim/lua/a/b.lua"; Put(old, deep, "x"); Put(old, "AppData/Local/nvim/notes.txt", "x"); Put(old, Rc, "x"); Put(old, Vim, "x"); Put(now, Rc, "mine"); Put(now, Vim, "x");
         var c = Suitcase.Candidates(old); Assert.Equal(["file:" + Rc, "file:" + Vim, "file:" + deep], c.Select(x => x.Id));
-        var a = Suitcase.Arrivals(Pack([.. c.Select(x => x.Path)]), Bag, now); Assert.Equal(c.Select(x => x.Id), a.Select(x => x.Id)); Assert.Equal([true, false, true], a.Select(x => x.ByDefault));
+        var a = Suitcase.Arrivals(Pack([.. c.Select(x => x.Path)]), Bag, now); Assert.Equal(c.Select(x => x.Id), a.Select(x => x.Id)); Assert.Equal([Change.Different, Change.Same, Change.New], a.Select(x => x.Change));
     }
     [Fact]
     public void ADamagedFileIsKept()
@@ -247,10 +247,53 @@ public sealed class CoreTests : IDisposable
     {
         var theme = Preference.All[0]; var ext = Preference.All.First(p => p.Name == "HideFileExt"); var fake = new Fake(); fake.V[theme.Id] = 0;
         var m = new Manifest { Programs = ["Git.Git", "7zip.7zip"], ByHand = [new("Tide Tables", "Microsoft Store", "Example.Tide_abcdefghjkmnp"), new("Evil", "Microsoft Store", "x&calc"), new("Here")], Settings = [new(theme.Key, theme.Name, 0), new(ext.Key, ext.Name, 0)] };
-        Arrival[] a = [new(Rc, Group.Shell, Change.Different), new(Vim, Group.Tools, Change.Same), new("x.txt", Group.Yours, Change.New), new(Git, Group.Git, Change.Damaged)];
-        var (s, on) = Lists.Unpacking(m, a, new Manifest { Programs = ["git.git"], ByHand = [new("here")] }, fake); Assert.Equal(new[] { "program:7zip.7zip", "file:" + Rc, ext.Id }.Order(), on.Order());
+        Arrival[] a = [new(Rc, Group.Shell, Change.Different), new(Vim, Group.Tools, Change.Same), new("x.txt", Group.Yours, Change.New), new(Git, Group.Git, Change.Damaged), new(".gitignore", Group.Git, Change.New)];
+        var (s, on) = Lists.Unpacking(m, a, new Manifest { Programs = ["git.git"], ByHand = [new("here")] }, fake); Assert.Equal(new[] { "program:7zip.7zip", "file:.gitignore", ext.Id }.Order(), on.Order());
         Item At(string id) => s.SelectMany(x => x.Items).Single(i => i.Id == id); Assert.True(At("program:Git.Git").Fixed); Assert.Equal("Replaces yours", At("file:" + Rc).State); Assert.True(At("file:" + Vim).Fixed); Assert.False(At("file:x.txt").Fixed); Assert.NotNull(At("file:" + Git).Warning);
         Assert.Equal(("Dark", "Same"), (At(theme.Id).Detail, At(theme.Id).State)); Assert.Equal("Default → Shown", At(ext.Id).Detail); Assert.Equal("Example.Tide_abcdefghjkmnp", At("app:Tide Tables").Store); Assert.Null(At("app:Evil").Store); Assert.Equal("Installed", At("app:Here").State);
+    }
+    [Fact]
+    public void AYesToASecretIsForThatContentOnly()
+    {
+        var one = "PASSWORD=" + "hunter2hunter2"; Item Now() => Lists.Packing(new Manifest(), Suitcase.Candidates(old)).SelectMany(s => s.Items).Single(i => i.Id == "file:" + Rc);
+        Put(old, Rc, one); var s = new AppState().Set([Now()], true); Assert.True(s.Takes(Now())); Assert.True(s.Takes(Suitcase.Candidates(old)[0])); Assert.Empty(s.On); Assert.False(new AppState().Takes(Now()));
+        var seen = Suitcase.Candidates(old)[0].Sha; Put(old, Rc, one + "\nTOKEN=" + "another-secret-1"); Assert.False(s.Takes(Now())); Assert.False(s.Takes(Suitcase.Candidates(old)[0]));
+        Assert.Contains("has changed", Assert.Throws<Problem>(() => Suitcase.Pack(new Manifest(), [Rc], old, Bag, new Dictionary<string, string> { [Rc] = seen })).Message);
+        Put(old, Rc, one); Assert.True(s.Takes(Now())); Assert.False(s.Set([Now()], false).Takes(Now()));
+        var store = new Store<AppState>(Path.Combine(root, "data")); store.Update(_ => s); var saved = File.ReadAllText(Path.Combine(root, "data", "state.json")); Assert.DoesNotContain("hunter2", saved); Assert.DoesNotContain(seen, saved); Assert.True(new Store<AppState>(Path.Combine(root, "data")).State.Takes(Now()));
+    }
+    [Fact]
+    public void AYesToSshIsNotAYesToASecretInIt()
+    {
+        Item Now() => Lists.Packing(new Manifest(), Suitcase.Candidates(old)).SelectMany(x => x.Items).Single(i => i.Id == "file:" + Rules.Ssh);
+        Put(old, Rules.Ssh, "Host box"); var s = new AppState().Set([Now()], true); Assert.True(s.Takes(Now())); Put(old, Rules.Ssh, "Host box\n# PASSWORD=" + "hunter2hunter2"); Assert.False(s.Takes(Now()));
+        s = s.Set([Now()], true); Assert.True(s.Takes(Now())); Assert.Equal(["file:" + Rules.Ssh], s.On); Assert.Single(s.Despite);
+    }
+    [Fact]
+    public void WhatCanRunCommandsWaitsForATickOfItsOwn()
+    {
+        foreach (var p in new[] { Rc, Git, Rules.Ssh, "Documents/PowerShell/profile.ps1", ".claude/settings.json", ".claude/CLAUDE.md", ".wezterm.lua", "AppData/Local/nvim/lua/a.lua", "AppData/Roaming/Code/User/settings.json", ".config/starship.toml", "AppData/Roaming/bat/config", "anything.txt" }) Assert.True(Rules.CanRun(p), p);
+        foreach (var p in new[] { ".gitignore", ".EDITORCONFIG", "AppData/Roaming/Lanterna/state.json", "Pictures/Wallpapers/a.jpg", "AppData/Roaming/Code/User/snippets/a.json" }) Assert.False(Rules.CanRun(p), p);
+        Put(old, Git, "x"); Put(old, ".gitignore", "x"); var a = Suitcase.Arrivals(Pack(Git, ".gitignore"), Bag, now); Assert.Equal([false, true], a.Select(x => x.ByDefault));
+        var (s, on) = Lists.Unpacking(Suitcase.Open(Bag), a, new Manifest(), new Fake()); var git = Assert.Single(s); Assert.Equal(Lists.CanRun, git.Note); Assert.Equal(["file:.gitignore"], on); Assert.Equal([".gitignore"], git.Easy.Select(i => i.Title));
+    }
+    [Fact]
+    public void TheMarkOfTheWebTravelsAlong()
+    {
+        const string stream = ":Zone.Identifier"; Put(old, Git, "new"); Put(old, ".gitignore", "x"); Put(now, Git, "mine"); var m = Pack(Git, ".gitignore") with { Programs = ["Git.Git"] }; Assert.Null(Suitcase.Mark(Bag, m));
+        File.WriteAllText(Path.Combine(Bag, "files", Git) + stream, "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/x\r\n"); Assert.Equal(3, Suitcase.Mark(Bag, m));
+        Unpacked(m, Git, ".gitignore"); Assert.Equal(3, Disk.Mark(now.At(Git))); Assert.DoesNotContain("example.com", File.ReadAllText(now.At(Git) + stream)); Assert.Null(Disk.Mark(now.At(".gitignore")));
+        Unpack.Undo(Unpack.Last(Saved)!, now, new Fake()); Assert.Equal("mine", Text(now, Git)); Assert.Null(Disk.Mark(now.At(Git)));
+        Assert.Contains("program:Git.Git", Lists.Unpacking(m, [], new Manifest(), new Fake()).Ticked); Assert.Empty(Lists.Unpacking(m, [], new Manifest(), new Fake(), true).Ticked);
+        File.WriteAllText(Path.Combine(Bag, "files", Git) + stream, "ZoneId=1"); Assert.Null(Suitcase.Mark(Bag, m));
+    }
+    [Fact]
+    public void EveryLineOfADifferenceIsShown()
+    {
+        static string Of(string? a, string b) => string.Join("|", Diff.Of(a == null ? null : Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b))!.Select(l => (l.Kind switch { Diff.Kind.New => "+", Diff.Kind.Gone => "-", _ => " " }) + l.Text));
+        Assert.Equal("+a|+b", Of(null, "a\r\nb\r\n")); Assert.Equal(" a|-b|+x| c", Of("a\nb\nc", "a\nx\nc")); Assert.Equal(" a| b", Of("a\nb", "a\nb")); Assert.Equal("-a", Of("a", "")); Assert.Equal(" a|+n| b|-c| d|+e", Of("a\nb\nc\nd", "a\nn\nb\nd\ne"));
+        Assert.Equal("+x[U+202E]y[U+001B]é", Of(null, "x\u202Ey\u001Bé")); Assert.Null(Diff.Of(null, [0xFF, 0x61])); Assert.Null(Diff.Of(null, [0x61, 0])); Assert.Equal(2, Diff.Of([0xFF, 0x61], [0x61])!.Count);
+        var big = string.Join("\n", Enumerable.Range(0, 4000)); var d = Diff.Of(Encoding.UTF8.GetBytes(big), Encoding.UTF8.GetBytes(string.Join("\n", Enumerable.Range(5000, 4000))))!; Assert.Equal(8000, d.Count);
     }
     [Fact]
     public void SizesInWords() { Assert.Equal("104 bytes", Lists.Size(104)); Assert.Equal("1.5 KB", Lists.Size(1536)); Assert.Equal("2 MB", Lists.Size(2 << 20)); }
