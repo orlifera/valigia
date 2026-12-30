@@ -62,7 +62,7 @@ enum Suitcase {
     static func sha(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
 
     struct Candidate: Identifiable, Equatable {
-        var path: String, group: Rules.Group, size: Int, findings: [Scanner.Finding], sha = ""
+        var path: String, group: Rules.Group, size: Int, findings: [Scanner.Finding], sha: String
         var id: String { "file:" + path }
         var byDefault: Bool { findings.isEmpty }
         /// What a yes to a file with a suspicious line belongs to: this content and no other.

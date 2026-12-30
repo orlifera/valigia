@@ -140,6 +140,10 @@ final class CoreTests: XCTestCase {
         s.set(two.id, byDefault: false, risk: two.risk, false); XCTAssertEqual(s.despite, [:])
         s.set("a", byDefault: true, false); s.set("b", byDefault: false, true); XCTAssertFalse(s.takes("a", byDefault: true)); XCTAssertTrue(s.takes("b", byDefault: false)); s.set("a", byDefault: true, true); s.set("b", byDefault: false, false); XCTAssertTrue(s.takes("a", byDefault: true)); XCTAssertFalse(s.takes("b", byDefault: false))
     }
+    func testPicturesAreNotReadForKeys() throws {
+        try put("Pictures/Wallpapers/sea.jpg", "PASSWORD=" + "hunter2hunter2"); let c = Suitcase.candidates(home: old)[0]; XCTAssertTrue(c.byDefault); XCTAssertNil(c.risk); XCTAssertEqual(c.sha, "")
+        let m = try Suitcase.pack(Manifest(), files: [c.path], home: old, to: bag); XCTAssertEqual(Suitcase.arrivals(m, from: bag, home: new).map(\.byDefault), [true], "and only data, so ticked when it arrives")
+    }
     func testCompare() {
         func c(_ a: String?, _ b: String) -> [String]? { Compare.lines(a.map { Data($0.utf8) }, Data(b.utf8))?.map { ($0.kind == .new ? "+" : $0.kind == .gone ? "-" : $0.kind == .skipped ? "~" : " ") + $0.text } }
         XCTAssertEqual(c(nil, "a\nb\n"), ["+a", "+b"]); XCTAssertEqual(c("a\nb\nc", "a\nx\nc"), [" a", "-b", "+x", " c"]); XCTAssertEqual(c("a\r\nb", "a\nb"), ["~2 lines are the same"])
