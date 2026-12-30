@@ -39,7 +39,7 @@ sealed class MainWindow : Window
         }
         Content = root; engine.Changed += Rebuild; engine.Touched += Touch;
         Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || engine.Busy) return; if (!unpacking) engine.Add(files); else if (files is [var one] && System.IO.Directory.Exists(one)) engine.Open(one); };
-        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.F5 && !engine.Busy) { if (!unpacking) engine.Look(); else if (engine.Folder is { } f) engine.Open(f, true); e.Handled = true; } };
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.F5 && !engine.Busy) { engine.Say((string?)null); if (!unpacking) engine.Look(); else if (engine.Folder is { } f) engine.Open(f, true); e.Handled = true; } };
         Rebuild();
     }
     (Grid, Button, Border) Tab(string name, bool unpack)

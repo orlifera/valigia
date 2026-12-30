@@ -107,7 +107,7 @@ public static class Suitcase
             {
                 if (Rules.Open(p, home) is not { } from || Disk.Read(from) is not { } d) throw new Problem($"{Windows(p)} could not be read.");
                 // The file may have changed since the list was made.
-                if ((despite?.TryGetValue(p, out var seen) != true || seen != Sha(d)) && Check(Rules.GroupOf(p) ?? Group.Yours, d) is [var bad, ..]) throw new Problem($"Nothing was packed. {Windows(p)} has changed: {bad.Words}. Press F5 to look again.");
+                if ((despite?.TryGetValue(p, out var seen) != true || seen != Sha(d)) && Check(Rules.GroupOf(p) ?? Group.Yours, d) is [var bad, ..]) throw new Problem($"Nothing was packed. {Windows(p)} has changed: {bad.Words}.");
                 var to = Path.Combine(part, "files", Path.Combine(p.Split('/'))); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllBytes(to, d); packed.Add(new(p, Sha(d), d.Length));
             }
             m = m.Clean() with { Home = home.Root, Files = packed };

@@ -11,7 +11,7 @@ function Press($p, $type, $name) {
   $script:hit = $null; Until 20 { $script:hit = Find $p $type $name; $script:hit -and $script:hit.Current.IsEnabled } | Out-Null; $e = $script:hit
   if (-not $e) { throw "There is no $name" }
   $w = (Window-Of $p).Current.BoundingRectangle; $r = $e.Current.BoundingRectangle; $y = $r.Y + $r.Height / 2
-  if (-not $e.Current.IsOffscreen -and $y -gt $w.Y + 110 -and ($y -lt $w.Bottom - 80 -or $r.Y -gt $w.Bottom - 65)) { [Win]::Click([int]($r.X + [math]::Min($r.Width / 2, 14)), [int]$y) }
+  if (-not $e.Current.IsOffscreen -and $y -gt $w.Y + 110 -and ($y -lt $w.Bottom - 80 -or ($r.Y -gt $w.Bottom - 65 -and $y -lt $w.Bottom - 8))) { [Win]::Click([int]($r.X + [math]::Min($r.Width / 2, 14)), [int]$y) }
   elseif ($type -eq $T::CheckBox) { $e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() } else { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
   Start-Sleep -Milliseconds 700
 }
@@ -120,7 +120,7 @@ Press $app $T::Button 'Install 3…'; Start-Sleep 2; Picture 'install-question' 
 Check 'it asks before it installs' ((Words $app) -match 'Install these 3 programs now' -and -not (Test-Path $jq)) (Words $app)
 Press $app $T::Button 'Install'; Check 'it installs one by one' (Until 60 { (Words $app) -match 'Installing \d of 3' })
 Check 'and lists what failed' (Until 400 { (Words $app) -match 'Installed 2 programs. 1 failed: No.SuchThing' }) (Words $app)
-Until 200 { Find $app $T::Button 'Install 1…' } | Out-Null; Press $app $T::Button 'Show Programs from winget'; Check 'with the reason' ((Words $app) -match 'have it any more'); Picture 'installed' | Out-Null
+Until 200 { Find $app $T::Button 'Install 2…' } | Out-Null; Press $app $T::Button 'Show Programs from winget'; Check 'with the reason' ((Words $app) -match 'have it any more'); Picture 'installed' | Out-Null
 Check 'jq is really there' ((Test-Path $jq) -and (& $jq --version) -eq "jq-$pin")
 Check 'VS Code (a stand-in) was asked for the extension' ((Get-Text 'C:\valigia-test\VS Code & more\asked.txt') -match '^--install-extension example\.lantern-theme\s*$')
 
@@ -141,6 +141,7 @@ Check 'without winget it says so' (Until 60 { $b = Find $app $T::Button 'Pack * 
 Press $app $T::Button 'Pack * *'; Check 'and packs the rest' (Until 60 { (Words $app) -match 'Packed 5 files and the names of 0 programs' }) (Words $app)
 Press $app $T::Button 'Unpack'; Press $app $T::Button 'Choose…'; Start-Sleep 3; Picture 'folder-dialog' | Out-Null
 [System.Windows.Forms.SendKeys]::SendWait($mac); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2
+if ([Win]::Of($app.Id) | Where-Object { [Win]::Title($_) -like 'Choose a folder*' }) { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2 } # the first one only went to the folder
 Check 'a suitcase from a Mac gets a kind word' (Until 20 { (Words $app) -match 'comes from a Mac' }) (Words $app); Picture 'from-a-mac' | Out-Null
 StopApp $app
 LikeAPerson

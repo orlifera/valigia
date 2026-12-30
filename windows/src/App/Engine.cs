@@ -77,7 +77,7 @@ sealed class Engine
             Say($"Packed {Count(m.Files.Count, "file")} and the names of {Count(m.Programs.Count, "program")} into “{Path.GetFileName(to)}”.");
             if (Here.CustomData == null) Host.Reveal(to);
         }
-        catch (Exception e) { Busy = false; Say(e); }
+        catch (Exception e) { Busy = false; Say(e); Look(); }
     }
     static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 
