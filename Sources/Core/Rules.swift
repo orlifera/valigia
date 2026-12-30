@@ -17,6 +17,11 @@ enum Rules {
         (.wallpapers, ["jpg", "jpeg", "png", "heic", "webp", "tiff"].map { "Pictures/Wallpapers/*.\($0)" }),
         (.fonts, ["ttf", "otf", "ttc"].map { "Library/Fonts/*.\($0)" })]
 
+    /// Files on the list that are only data. Any other can run commands, or tell a program to: a shell profile, a Git alias, an
+    /// editor's terminal, instructions for Claude Code. Those wait for a tick of their own when they arrive.
+    private static let harmless = [".hushlogin", ".gitignore_global", ".config/git/ignore", ".config/git/attributes", ".config/fd/ignore", ".config/lsd/*.yaml", ".config/eza/*.yml", ".config/bat/themes/*.tmTheme", ".config/btop/themes/*.theme", "Library/Application Support/Code/User/snippets/*", "Library/Application Support/Cursor/User/snippets/*"]
+    static func canRun(_ path: String) -> Bool { switch group(of: path) { case .looks, .wallpapers, .fonts: false; default: !harmless.contains { matches(path, $0) } } }
+
     static func group(of path: String) -> Group? { allowed.first { $0.paths.contains { matches(path, $0) } }?.group }
     static func matches(_ path: String, _ pattern: String) -> Bool { fits(ArraySlice(path.split(separator: "/", omittingEmptySubsequences: false)), ArraySlice(pattern.split(separator: "/"))) }
     private static func fits(_ p: ArraySlice<Substring>, _ q: ArraySlice<Substring>) -> Bool {
@@ -72,11 +77,14 @@ enum Scanner {
         ("(?i)--?" + names + #"[\s=]+"# + value, "a password or key"),
         (#"(?i)authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+"# + value, "a login")]
     private static let rules = known.map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
+    static func text(_ data: Data) -> String? {
+        let wide = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        return String(data: data, encoding: wide ? .utf16 : .utf8).flatMap { $0.contains("\0") ? nil : $0 }
+    }
     /// A file that can't be read as text can't be checked, so it is held back.
     static func look(_ data: Data?) -> [Finding] {
         guard let data else { return [Finding(line: 0, what: "it could not be read")] }
-        let wide = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
-        guard let t = String(data: data, encoding: wide ? .utf16 : .utf8), !t.contains("\0") else { return [Finding(line: 0, what: "it is not plain text, so it can't be checked")] }
+        guard let t = text(data) else { return [Finding(line: 0, what: "it is not plain text, so it can't be checked")] }
         return look(t)
     }
     static func look(_ text: String) -> [Finding] {

@@ -29,13 +29,15 @@ Native Swift, for macOS 26 and later on Apple silicon. There is a [version for W
 
 Only [files on a list](Sources/Core/Rules.swift) are offered, never whole folders. SSH keys, `.env` files, shell history and the logins of tools such as `gh` and `npm` never travel, not even when you add them by hand.
 
-Valigia also reads each settings file for passwords and keys. A file with a suspicious line is held back, and you see which line. You can still tick it. No such check finds everything, so keep the suitcase somewhere private.
+Valigia also reads each settings file for passwords and keys. A file with a suspicious line is held back, and you see which line. You can still tick it. Your tick counts for the file as it is now: if it changes, Valigia asks again. No such check finds everything, so keep the suitcase somewhere private.
 
 ## Unpacking
 
-<img src="docs/images/unpack.webp" width="720" alt="The Unpack list: each file is marked as new, the same or replacing yours">
+<img src="docs/images/unpack.webp" width="720" alt="The Unpack list: each file is marked as new, the same or replacing yours, and what can run commands is not ticked">
 
 You see what is new, the same or different before anything changes. What gets replaced is saved first, and *Undo last* brings it back. Paths inside your files move to the new home folder.
+
+A suitcase can come from someone else. So files that can run commands, such as `.zshrc` or `.gitconfig`, are never ticked for you, and neither are apps from outside Homebrew's own collection. *Look* shows what a file would change, line by line. Ticking a whole section leaves these out: each needs a tick of its own.
 
 Homebrew does its part in a Terminal window, after showing you the list. On a Mac without Homebrew, get it from [brew.sh](https://brew.sh) first.
 

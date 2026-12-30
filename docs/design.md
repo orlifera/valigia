@@ -11,7 +11,8 @@
 - The check for keys names the line and the kind, never the value.
 - What can’t be read as text can’t be checked, so it is held back too.
 - Names are compared the way the disk does it, and the real folder behind a link is checked before reading or writing. Otherwise `.ſsh` or a link could lead into `.ssh`.
-- A suitcase is not trusted. Paths have to stay in the home folder, contents have to match their checksum, and files off the list are switched off until someone ticks them.
+- A suitcase is not trusted. Paths have to stay in the home folder, contents have to match their checksum, and files that can run commands, files off the list and apps from other people’s Homebrew collections are switched off until someone ticks them, one by one. *Look* shows the changes, and writes out characters that would hide something.
+- A yes to a file with a suspicious line belongs to the content that was on show. It is kept as a seal, not as a plain checksum, and the file is checked again while packing.
 - A Brewfile is code that Homebrew runs. So Valigia never runs the one in a suitcase, but writes a new one from names it has checked.
 - Homebrew runs in Terminal and asks first, because it may need a password and people should see what it does.
 - Only known macOS settings are read or written, each with a value of the right kind.

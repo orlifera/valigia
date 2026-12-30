@@ -36,8 +36,6 @@ One thing is looser than on the Mac: `.ssh\config`, that one file, can travel. I
 | `Brewfile` | `winget.json`, which `winget import` can read without Valigia |
 | `valigia.json` | `valigia-windows.json`, so that neither app takes the other's suitcase for its own |
 | Fonts | Left out: on Windows a font also has to be registered, and one in use can't be replaced |
-| Ticking a section ticks all of it | It leaves out what was held back when you pack, and what can run commands when you unpack. Those take a tick of their own |
-| What is new or different is ticked when you unpack | Only settings, programs and files that are plain data. *Look* shows the content of a file, or the difference |
 
 As on the Mac, documents, projects, licences and passwords are not included.
 

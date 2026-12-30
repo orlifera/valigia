@@ -62,6 +62,7 @@ private struct UnpackView: View {
             ContentUnavailableView { Label("Open a suitcase", systemImage: "suitcase") } description: { Text("Choose a folder that Valigia packed. You see every change before it happens.") } actions: { Button("Choose…", action: choose).buttonStyle(.borderedProminent) }.frame(maxHeight: .infinity)
         } else {
             ScrollView { VStack(alignment: .leading, spacing: 0) { ForEach(e.incoming) { SectionView(section: $0, isOn: { e.ticked.contains($0.id) }, set: e.tick, unpacking: true) } }.padding(.horizontal, 20).padding(.vertical, 10) }
+                .sheet(item: Binding(get: { e.preview }, set: { e.preview = $0 })) { LookView(file: $0) { e.preview = nil } }
         }
         Bar {
             if e.canUndo { Button("Undo last") { e.undo() }.disabled(e.busy) }
@@ -73,17 +74,45 @@ private struct UnpackView: View {
         }
     }
 }
+/// What would change in one file, before it does.
+struct LookView: View {
+    let file: Preview, close: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text((file.id as NSString).lastPathComponent).font(.system(size: 17, weight: .semibold))
+                Text(file.isNew ? "~/\(file.id) is new on this Mac." : "~/\(file.id): − is yours now, + is what would replace it.").foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+            }.padding(20)
+            Divider()
+            if let l = file.lines {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(l.enumerated()), id: \.offset) { _, x in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(x.kind == .new ? "+" : x.kind == .gone ? "−" : " ").frame(width: 12).accessibilityLabel(x.kind == .new ? "New" : x.kind == .gone ? "Gone" : "")
+                                Text(x.text.isEmpty ? " " : x.text).italic(x.kind == .skipped).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                            }.font(.system(size: 12, design: .monospaced)).foregroundStyle(x.kind == .same || x.kind == .skipped ? .secondary : .primary)
+                                .padding(.horizontal, 14).padding(.vertical, 2).background(x.kind == .new ? Color.green.opacity(0.16) : x.kind == .gone ? Color.red.opacity(0.14) : .clear)
+                        }
+                    }.padding(.vertical, 8).textSelection(.enabled)
+                }
+            } else { ContentUnavailableView("This file can’t be shown as text", systemImage: "doc.questionmark", description: Text("Only put it in place if you know what it is.")).frame(maxHeight: .infinity) }
+            Divider()
+            HStack { Spacer(); Button("Done", action: close).keyboardShortcut(.defaultAction) }.padding(16)
+        }.frame(width: 640, height: 460)
+    }
+}
 private struct SectionView: View {
     let section: Section, isOn: (Item) -> Bool, set: ([Item], Bool) -> Void; var unpacking = false
     var body: some View {
-        let nav = Navigation.shared, open = nav.open.contains(section.title), free = section.items.filter { !$0.fixed }, on = free.filter(isOn).count, held = unpacking ? 0 : section.items.filter { $0.warning != nil && !isOn($0) }.count
+        let nav = Navigation.shared, open = nav.open.contains(section.title), free = section.items.filter { !$0.fixed }, on = free.filter(isOn).count, held = free.filter { $0.alone && !isOn($0) }.count, together = free.filter { !$0.alone || isOn($0) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                if free.isEmpty { Image(systemName: unpacking && section.title.hasSuffix("by hand") ? "hand.raised" : "checkmark").foregroundStyle(.secondary).frame(width: 16) } else {
-                    Toggle(sources: free.map { i in Binding(get: { isOn(i) }, set: { set([i], $0) }) }, isOn: \.self) { Text(section.title) }.toggleStyle(.checkbox).labelsHidden().frame(width: 16)
+                if free.isEmpty { Image(systemName: unpacking && section.title.hasSuffix("by hand") ? "hand.raised" : "checkmark").foregroundStyle(.secondary).frame(width: 16) } else if together.isEmpty { Toggle(section.title, isOn: .constant(false)).toggleStyle(.checkbox).labelsHidden().disabled(true).frame(width: 16) } else {
+                    Toggle(sources: together.map { i in Binding(get: { isOn(i) }, set: { set([i], $0) }) }, isOn: \.self) { Text(section.title) }.toggleStyle(.checkbox).labelsHidden().frame(width: 16)
                 }
                 Button { if open { nav.open.remove(section.title) } else { nav.open.insert(section.title) } } label: {
-                    HStack { Text(section.title).font(.system(size: 15, weight: .semibold)); if held > 0 { Label("\(held) held back", systemImage: "key.fill").font(.callout).foregroundStyle(.orange) }; Spacer(); Text(free.isEmpty ? (unpacking && !section.title.hasSuffix("by hand") ? "All here" : "\(section.items.count)") : "\(on) of \(section.items.count)").foregroundStyle(.secondary).monospacedDigit(); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0)) }.contentShape(.rect)
+                    HStack { Text(section.title).font(.system(size: 15, weight: .semibold)); if held > 0 { Label(unpacking ? "\(held) to look at" : "\(held) held back", systemImage: unpacking ? "eye" : "key.fill").font(.callout).foregroundStyle(.orange) }; Spacer(); Text(free.isEmpty ? (unpacking && !section.title.hasSuffix("by hand") ? "All here" : "\(section.items.count)") : "\(on) of \(section.items.count)").foregroundStyle(.secondary).monospacedDigit(); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0)) }.contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityValue(open ? "Open" : "Closed")
             }.padding(.horizontal, 8).padding(.vertical, 10)
             if open {
@@ -100,8 +129,9 @@ private struct SectionView: View {
             if i.id.hasPrefix("app:"), unpacking { Text(i.title) } else { Toggle(i.title, isOn: Binding(get: { isOn(i) || i.fixed && i.warning == nil }, set: { set([i], $0) })).toggleStyle(.checkbox).disabled(i.fixed) }
             if let d = i.detail { Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
             Spacer(minLength: 0)
-            if let w = i.warning { Label(w, systemImage: "key.fill").font(.callout).foregroundStyle(.orange) }
+            if let w = i.warning { Label(w, systemImage: !unpacking ? "key.fill" : i.alone ? "terminal" : "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
             if unpacking, let c = Engine.shared.changes[i.id] { Text(c == .new ? "New" : c == .same ? "Same" : c == .different ? "Replaces yours" : "Damaged").font(.callout).foregroundStyle(c == .different ? .primary : .secondary) }
+            if unpacking, i.id.hasPrefix("file:"), !i.fixed, ![.wallpapers, .fonts].contains(Rules.group(of: String(i.id.dropFirst(5)))) { Button("Look") { Engine.shared.look(i) }.controlSize(.small).accessibilityLabel("Look at \(i.title)") }
             if unpacking, i.detail == "App Store", let u = Engine.shared.shop(i.id) { Button("Open App Store") { NSWorkspace.shared.open(u) }.controlSize(.small) }
             if !unpacking, section.title == Rules.Group.yours.rawValue { Button("Remove") { Engine.shared.forget(i.id) }.controlSize(.small) }
         }

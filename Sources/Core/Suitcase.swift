@@ -45,6 +45,8 @@ struct Manifest: Codable, Equatable {
 
     /// Names go into a file that Homebrew runs as code, so anything but a plain name is dropped.
     static func isName(_ s: String) -> Bool { s.count < 200 && s.range(of: #"^[A-Za-z0-9][A-Za-z0-9@+._-]*(/[A-Za-z0-9][A-Za-z0-9@+._-]*){0,2}$"#, options: .regularExpression) != nil && !s.contains("..") }
+    /// From a collection that somebody else keeps, and not from Homebrew itself.
+    static func isForeign(_ s: String) -> Bool { s.contains("/") && !["homebrew/core/", "homebrew/cask/"].contains { s.hasPrefix($0) } }
     var brewfile: String {
         let needed = taps.filter { t in (formulae + casks).contains { $0.hasPrefix(t + "/") } }
         return [("tap", needed), ("brew", formulae), ("cask", casks), ("vscode", extensions)].flatMap { k, n in n.filter(Self.isName).map { "\(k) \"\($0)\"" } }.joined(separator: "\n") + "\n"
@@ -53,24 +55,28 @@ struct Manifest: Codable, Equatable {
 
 enum Suitcase {
     enum Problem: LocalizedError {
-        case notOne, newer, exists, taken(String)
-        var errorDescription: String? { switch self { case .notOne: "This folder is not a suitcase: it has no valigia.json that can be read."; case .newer: "This suitcase was packed by a newer Valigia."; case .exists: "There is already something with that name. Choose another."; case .taken(let p): "\(p) could not be read." } }
+        case notOne, newer, exists, taken(String), changed(String, String)
+        var errorDescription: String? { switch self { case .notOne: "This folder is not a suitcase: it has no valigia.json that can be read."; case .newer: "This suitcase was packed by a newer Valigia."; case .exists: "There is already something with that name. Choose another."; case .taken(let p): "\(p) could not be read."; case .changed(let p, let w): "Nothing was packed. ~/\(p) has changed: \(w)." } }
     }
     static let limit = 60_000_000
     static func sha(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
 
     struct Candidate: Identifiable, Equatable {
-        var path: String, group: Rules.Group, size: Int, findings: [Scanner.Finding]
+        var path: String, group: Rules.Group, size: Int, findings: [Scanner.Finding], sha = ""
         var id: String { "file:" + path }
         var byDefault: Bool { findings.isEmpty }
+        /// What a yes to a file with a suspicious line belongs to: this content and no other.
+        var risk: String? { findings.isEmpty ? nil : sha }
     }
+    private static func check(_ g: Rules.Group, _ d: Data?) -> [Scanner.Finding] { [.wallpapers, .fonts].contains(g) ? [] : Scanner.look(d) }
     /// The files on this Mac that may travel. A link is followed, and what it leads to has to be allowed as well.
     static func candidates(home: URL, added: [String] = []) -> [Candidate] {
         var out: [Candidate] = [], seen: Set<String> = []
         func offer(_ path: String, _ g: Rules.Group) {
             let u = home.appendingPathComponent(path), real = u.resolvingSymlinksInPath()
             guard Rules.isInside(path), !Rules.refused(path), !Rules.isSealed(real), seen.insert(path).inserted, let a = try? FileManager.default.attributesOfItem(atPath: real.path), a[.type] as? FileAttributeType == .typeRegular, let size = a[.size] as? Int, size <= limit else { return }
-            out.append(Candidate(path: path, group: g, size: size, findings: [.wallpapers, .fonts].contains(g) ? [] : Scanner.look(try? Data(contentsOf: real))))
+            let d = [.wallpapers, .fonts].contains(g) ? nil : try? Data(contentsOf: real)
+            out.append(Candidate(path: path, group: g, size: size, findings: check(g, d), sha: d.map(sha) ?? ""))
         }
         for (g, patterns) in Rules.allowed { for p in patterns { for f in expand(p, home) { offer(f, g) } } }
         for p in added { offer(p, .yours) }
@@ -83,8 +89,8 @@ enum Suitcase {
         return names.map { base + "/" + $0 }.filter { Rules.matches($0, pattern) }.sorted()
     }
 
-    /// Writes a new folder. Never writes into one that is there already.
-    static func pack(_ m: Manifest, files: [String], home: URL, to folder: URL) throws -> Manifest {
+    /// Writes a new folder. Never writes into one that is there already. `despite` has the files someone ticked although a line looked like a key, with the checksum of what they saw.
+    static func pack(_ m: Manifest, files: [String], despite: [String: String] = [:], home: URL, to folder: URL) throws -> Manifest {
         let fm = FileManager.default; guard !fm.fileExists(atPath: folder.path) else { throw Problem.exists }
         let part = folder.deletingLastPathComponent().appendingPathComponent("." + folder.lastPathComponent + ".part-" + UUID().uuidString.prefix(6)); defer { try? fm.removeItem(at: part) }
         try fm.createDirectory(at: part, withIntermediateDirectories: true)
@@ -92,6 +98,8 @@ enum Suitcase {
         for p in files where Rules.isInside(p) && !Rules.refused(p) {
             let from = home.appendingPathComponent(p).resolvingSymlinksInPath(), to = part.appendingPathComponent("files/" + p)
             guard !Rules.isSealed(from), let d = try? Data(contentsOf: from) else { throw Problem.taken(p) }
+            // The file may have changed since the list was made.
+            if despite[p] != sha(d), let bad = check(Rules.group(of: p) ?? .yours, d).first { throw Problem.changed(p, bad.words) }
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true); try d.write(to: to)
             m.files.append(.init(path: p, sha: sha(d), size: d.count, runs: fm.isExecutableFile(atPath: from.path)))
         }
@@ -112,8 +120,10 @@ enum Suitcase {
     struct Arrival: Identifiable, Equatable {
         var path: String, group: Rules.Group, change: Change
         var id: String { "file:" + path }
-        /// Files outside Valigia's own list are only put in place if you say so.
-        var byDefault: Bool { group != .yours && (change == .new || change == .different) }
+        var usable: Bool { change == .new || change == .different }
+        /// A suitcase can come from someone else, so what can run commands is only put in place if you say so, file by file. That goes for files outside Valigia's own list too.
+        var canRun: Bool { Rules.canRun(path) }
+        var byDefault: Bool { usable && !canRun }
     }
     static func arrivals(_ m: Manifest, from folder: URL, home: URL) -> [Arrival] {
         var seen: Set<String> = []

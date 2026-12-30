@@ -4,8 +4,10 @@ $A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automat
 
 # What is in the app's window, as a screen reader sees it.
 function Window-Of($p) { $h = [Win]::Of($p.Id) | Where-Object { [Win]::Title($_) -eq 'Valigia' } | Select-Object -First 1; if ($h) { $A::FromHandle($h) } }
-function Find($p, $type, $name) { $w = Window-Of $p; if ($w) { $w.FindAll($Below, [System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $type)) | Where-Object { $_.Current.Name -like $name } | Select-Object -First 1 } }
-function Words($p) { $w = Window-Of $p; if ($w) { ($w.FindAll($Below, [System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $T::Text)) | ForEach-Object { $_.Current.Name }) -join "`n" } }
+# Everything of one kind in the window. While the list is being redrawn, Windows can answer with an error: then it asks again.
+function All-Of($w, $condition) { for ($i = 0; ; $i++) { try { return $w.FindAll($Below, $condition) } catch { if ($i -ge 9) { throw }; Start-Sleep -Milliseconds 300 } } }
+function Find($p, $type, $name) { $w = Window-Of $p; if ($w) { All-Of $w ([System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $type)) | Where-Object { $_.Current.Name -like $name } | Select-Object -First 1 } }
+function Words($p) { $w = Window-Of $p; if ($w) { (All-Of $w ([System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $T::Text)) | ForEach-Object { $_.Current.Name }) -join "`n" } }
 # A real click where it can be seen, otherwise what a screen reader does.
 function Press($p, $type, $name) {
   $script:hit = $null; Until 20 { $script:hit = Find $p $type $name; $script:hit -and $script:hit.Current.IsEnabled } | Out-Null; $e = $script:hit

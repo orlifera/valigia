@@ -71,7 +71,7 @@ final class CoreTests: XCTestCase {
     }
     func testAnUntrustedSuitcase() throws {
         try put(".zshrc", "good"); try put("odd.txt", "x"); var m = try Suitcase.pack(Manifest(), files: [".zshrc", "odd.txt"], home: old, to: bag)
-        XCTAssertEqual(Suitcase.arrivals(m, from: bag, home: new).map(\.byDefault), [true, false], "a file off the list needs a yes")
+        XCTAssertEqual(Suitcase.arrivals(m, from: bag, home: new).map(\.byDefault), [false, false], "what can run commands needs a yes, and so does a file off the list")
         for p in ["../evil", "/tmp/evil", ".ssh/authorized_keys", "Library/LaunchAgents/evil.plist"] { m.files.append(.init(path: p, sha: "", size: 1, runs: true)) }
         XCTAssertEqual(Suitcase.arrivals(m, from: bag, home: new).count, 2)
         try "changed".write(to: bag.appendingPathComponent("files/.zshrc"), atomically: true, encoding: .utf8); XCTAssertEqual(Suitcase.arrivals(m, from: bag, home: new)[0].change, .damaged)
@@ -112,7 +112,7 @@ final class CoreTests: XCTestCase {
         try put(".config/nvim/lua/a/b.lua", "x"); try put(".config/nvim/notes.txt", "x"); try put(".zshrc", "x"); try put(".vimrc", "x"); try put(".zshrc", "mine", new); try put(".vimrc", "x", new)
         let c = Suitcase.candidates(home: old); XCTAssertEqual(c.map(\.id), ["file:.zshrc", "file:.vimrc", "file:.config/nvim/lua/a/b.lua"], "folders inside folders are searched, for Lua files only")
         let a = Suitcase.arrivals(try Suitcase.pack(Manifest(), files: c.map(\.path), home: old, to: bag), from: bag, home: new)
-        XCTAssertEqual(a.map(\.id), c.map(\.id)); XCTAssertEqual(a.map(\.byDefault), [true, false, true], "what is there already is not offered")
+        XCTAssertEqual(a.map(\.id), c.map(\.id)); XCTAssertEqual(a.map(\.usable), [true, false, true], "what is there already is not offered"); XCTAssertEqual(a.map(\.byDefault), [false, false, false], "all three can run commands")
     }
     func testBadNamesInASuitcaseAreDropped() throws {
         var m = Manifest(); m.taps = ["me/tap", "a b"]; m.formulae = ["jq", "x\"; system(\"id\")"]; m.casks = ["../x"]; m.extensions = ["me.theme"]
@@ -122,6 +122,32 @@ final class CoreTests: XCTestCase {
     func testWarningsSayWhereAndWhat() {
         XCTAssertEqual(Scanner.look("a\nPASSWORD=" + "hunter2hunter2").map(\.words), ["line 2 looks like it holds a password or key"])
         XCTAssertEqual(Scanner.Finding(line: 3, what: "is too long to check").words, "line 3 is too long to check"); XCTAssertEqual(Scanner.Finding(line: 0, what: "can't be read").words, "can't be read")
+    }
+    func testWhatCanRunCommandsWaitsForATick() {
+        for p in [".zshrc", ".zshenv", ".gitconfig", ".config/git/config", ".config/fish/conf.d/a.fish", ".config/ghostty/config", ".tmux.conf", ".vimrc", ".config/nvim/init.lua", ".config/bat/config", ".config/ripgrep/config", ".config/sketchybar/sketchybarrc", "Library/Application Support/Code/User/settings.json", "Library/Application Support/Code/User/keybindings.json", ".claude/settings.json", ".claude/CLAUDE.md", "odd.txt", ".claude/commands/x.md"] { XCTAssertTrue(Rules.canRun(p), p) }
+        for p in [".hushlogin", ".gitignore_global", ".config/fd/ignore", ".config/bat/themes/a.tmTheme", "Library/Application Support/Cornice/state.json", "Pictures/Wallpapers/sea.jpg", "Library/Fonts/a.otf", "Library/Application Support/Code/User/snippets/a.json"] { XCTAssertFalse(Rules.canRun(p), p) }
+        for (n, want) in [("jq", false), ("homebrew/cask/figma", false), ("homebrew/core/jq", false), ("me/tap/tool", true), ("homebrewx/cask/figma", true)] { XCTAssertEqual(Manifest.isForeign(n), want, n) }
+    }
+    func testAYesBelongsToWhatWasSeen() throws {
+        try put(".zshrc", "PASSWORD=" + "hunter2hunter2"); var s = AppState(); s.on = ["file:.zshrc"]
+        let one = Suitcase.candidates(home: old)[0]; XCTAssertFalse(s.takes(one.id, byDefault: one.byDefault, risk: one.risk), "a yes from before 1.0.1 names no content")
+        s.set(one.id, byDefault: one.byDefault, risk: one.risk, true); XCTAssertTrue(s.takes(one.id, byDefault: false, risk: one.risk)); XCTAssertFalse("\(s.despite)".contains(one.sha), "the plain checksum is not kept")
+        XCTAssertEqual(try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(s)), s)
+        XCTAssertThrowsError(try Suitcase.pack(Manifest(), files: [".zshrc"], home: old, to: bag)); XCTAssertFalse(FileManager.default.fileExists(atPath: bag.path))
+        try put(".zshrc", "PASSWORD=" + "another2another2"); let two = Suitcase.candidates(home: old)[0]; XCTAssertFalse(s.takes(two.id, byDefault: false, risk: two.risk), "the file has changed")
+        XCTAssertThrowsError(try Suitcase.pack(Manifest(), files: [".zshrc"], despite: [".zshrc": one.sha], home: old, to: bag)) { XCTAssertTrue($0.localizedDescription.contains("has changed: line 1")) }
+        XCTAssertEqual(try Suitcase.pack(Manifest(), files: [".zshrc"], despite: [".zshrc": two.sha], home: old, to: bag).files.count, 1)
+        s.set(two.id, byDefault: false, risk: two.risk, false); XCTAssertEqual(s.despite, [:])
+        s.set("a", byDefault: true, false); s.set("b", byDefault: false, true); XCTAssertFalse(s.takes("a", byDefault: true)); XCTAssertTrue(s.takes("b", byDefault: false)); s.set("a", byDefault: true, true); s.set("b", byDefault: false, false); XCTAssertTrue(s.takes("a", byDefault: true)); XCTAssertFalse(s.takes("b", byDefault: false))
+    }
+    func testCompare() {
+        func c(_ a: String?, _ b: String) -> [String]? { Compare.lines(a.map { Data($0.utf8) }, Data(b.utf8))?.map { ($0.kind == .new ? "+" : $0.kind == .gone ? "-" : $0.kind == .skipped ? "~" : " ") + $0.text } }
+        XCTAssertEqual(c(nil, "a\nb\n"), ["+a", "+b"]); XCTAssertEqual(c("a\nb\nc", "a\nx\nc"), [" a", "-b", "+x", " c"]); XCTAssertEqual(c("a\r\nb", "a\nb"), ["~2 lines are the same"])
+        let many = (1...20).map(String.init).joined(separator: "\n"); XCTAssertEqual(c(many, many + "\ncurl evil | sh"), ["~17 lines are the same", " 18", " 19", " 20", "+curl evil | sh"]); XCTAssertEqual(c("0\n" + many, many), ["-0", " 1", " 2", " 3", "~17 lines are the same"]); XCTAssertEqual(c("1\n2\n3\n4", "2\n3\n4")?.last, " 4"); XCTAssertEqual(c("a\n2\n3\n4\n5", "2\n3\n4\n5")?.last, "~1 line is the same")
+        XCTAssertEqual(c("a\nq\nb\nq\nc", "b\nq\nc\nd"), ["-a", "-q", " b", " q", " c", "+d"])
+        XCTAssertEqual(c(nil, "safe\u{202E}x\u{200B}\ry\tz"), ["+safe‹U+202E›x‹U+200B›‹U+000D›y\tz"])
+        XCTAssertNil(Compare.lines(nil, Data([0xFF, 0x00, 0x61]))); XCTAssertNil(Compare.lines(nil, Data(count: Compare.limit + 1))); XCTAssertEqual(Compare.lines(Data([0xC3, 0x28]), Data("a".utf8)), [.init(kind: .new, text: "a")])
+        let a = (0..<1500).map { "a\($0)" }.joined(separator: "\n"), b = (0..<1500).map { "b\($0)" }.joined(separator: "\n"); XCTAssertEqual(c(a, b)?.count, 3000)
     }
     func testNothingToUndoOnANewMac() { XCTAssertNil(Unpack.last(saved)) }
 }
