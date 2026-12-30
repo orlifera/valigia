@@ -23,7 +23,7 @@ SIZE=$(stat -f %z "$OUT/Valigia.zip" | awk '{printf "%.1f", $1/1000000}')
 
 sed -e "s/SHA_PLACEHOLDER/$SHA/g" -e "s/SIZE_MB/$SIZE/g" -e "s/Valigia VERSION/Valigia $VERSION/g" -e "s/APP_VERSION/$VERSION/g" site/index.html > "$OUT/index.html"
 sed "s/TODAY/$(date +%F)/" site/sitemap.xml > "$OUT/sitemap.xml"
-cp site/icon.png site/*.jpg site/*.webp site/*.txt site/_headers site/marcellus.woff2 "$OUT/"
+cp site/icon.png site/*.jpg site/*.webp site/*.txt site/_headers site/_redirects site/marcellus.woff2 "$OUT/"
 echo "Built $OUT with Valigia $VERSION ($SIZE MB)"
 
 [ "${DRY_RUN:-}" = 1 ] && exit 0

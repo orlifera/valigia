@@ -4,6 +4,8 @@
 
 # Valigia
 
+[![Tests](https://raw.githubusercontent.com/orlifera/valigia/badges/tests.svg)](https://github.com/orlifera/valigia/actions/workflows/tests.yml) [![Core coverage](https://raw.githubusercontent.com/orlifera/valigia/badges/coverage.svg)](#tests) [![Version](https://raw.githubusercontent.com/orlifera/valigia/badges/version.svg)](https://github.com/orlifera/valigia/releases/latest)
+
 **Pack your Mac's apps and settings into one folder, and unpack them on the next Mac.**
 
 Native Swift, for macOS 26 and later on Apple silicon.
@@ -64,3 +66,7 @@ Set `VALIGIA_DATA=/some/folder` to unpack into that folder and leave your Mac al
 `Sources/Core` holds the rules, the check for keys, packing, unpacking and undo, and is covered by `Tests`. To let another file travel, add it to `Rules.allowed`. The reasons behind it all are in [docs/design.md](docs/design.md).
 
 Push a tag like `v1.0.0` and GitHub builds a release. `scripts/deploy-site.sh` then publishes `site/` with it. A build from `install.sh` contains the name on your certificate, so don't share it.
+
+## Tests
+
+GitHub runs the tests on every push. Core coverage is the share of lines in `Sources/Core`, the app's logic, that they run. Windows and calls to macOS are left out of that number.

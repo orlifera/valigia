@@ -93,4 +93,18 @@ final class CoreTests: XCTestCase {
         _ = try Unpack.undo(XCTUnwrap(Unpack.last(saved)), home: new, settings: s); XCTAssertEqual(s.v, [dock.id: .flag(false)])
         XCTAssertEqual(Set(Preference.all.map(\.id)).count, Preference.all.count)
     }
+    func testADamagedFileIsKept() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); defer { try? FileManager.default.removeItem(at: d) }
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        let file = d.appendingPathComponent("state.json"); try Data("oops".utf8).write(to: file)
+        let s = Store(folder: d); XCTAssertEqual(s.state, AppState())
+        var told = 0; s.onChange.append { told += 1 }
+        s.update { $0.added = [".vimrc"] }; s.update { $0.added = [".vimrc"] }; XCTAssertEqual(told, 1, "the same value again is not a change")
+        XCTAssertEqual(try String(contentsOf: file.appendingPathExtension("damaged"), encoding: .utf8), "oops"); XCTAssertEqual(Store(folder: d).state.added, [".vimrc"])
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+    }
+    func testSettingsWithMissingKeysKeepTheirDefaults() throws {
+        let s = try JSONDecoder().decode(AppState.self, from: Data(#"{"off":["a"]}"#.utf8))
+        XCTAssertEqual(s.off, ["a"]); XCTAssertEqual(s.on, []); XCTAssertEqual(s.added, [])
+    }
 }
