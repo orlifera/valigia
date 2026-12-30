@@ -4,7 +4,7 @@ The Windows version, in beta. It needs Windows 11. It moves from one PC to anoth
 
 **What has been tested:** GitHub's Windows machine (Windows Server 2025, one display at 100%) builds it on every change. There it packs an invented home folder, and the test looks for the planted keys in the suitcase and finds none. Then it unpacks into another folder and checks the files, the copies of what was replaced and the values in the registry, and undoes it all. It also installs one small program with the real winget, and sees another one fail.
 
-**What hasn't:** nobody has used it on a real PC, or moved from one PC to a second one. Scaling above 100%, several displays, Documents in OneDrive on a real PC, installers that ask for permission, apps from the Microsoft Store, and the Arm build are untested. VS Code was replaced by a stand-in that writes down what it is asked. The settings were checked in the registry, not by looking at whether Windows 11 follows each of them.
+**What hasn't:** nobody has used it on a real PC, or moved from one PC to a second one. Scaling above 100%, several displays, Documents in OneDrive on a real PC, installers that ask for permission, apps from the Microsoft Store, and the Arm build are untested. So are the dialogs for adding a file and for choosing where a suitcase goes. VS Code was replaced by a stand-in that writes down what it is asked. The settings were checked in the registry, not by looking at whether Windows 11 follows each of them.
 
 ## Install
 
