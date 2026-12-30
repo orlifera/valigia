@@ -1,0 +1,8 @@
+{
+  "app": "build/Build/Products/Debug/Valigia.app/Contents/MacOS/Valigia",
+  "env": {"VALIGIA_DATA": "$DATA", "VALIGIA_SNAPSHOT": "$OUT", "VALIGIA_HOME": "$DATA/mac"},
+  "shots": [
+    {"name": "pack-light", "files": {"mac/.zshrc": "alias ll=\"ls -la\"\n", "mac/.zprofile": "export EDITOR=vim\n", "mac/.gitconfig": "[user]\n\tname = Robin Example\n", "mac/.config/ghostty/config": "theme = dark\n", "mac/.config/starship.toml": "api_key = \"0123456789example\"\n", "mac/Library/Application Support/Code/User/settings.json": "{ \"editor.fontSize\": 13 }\n"}},
+    {"name": "unpack-dark", "env": {"VALIGIA_UNPACK": "1"}, "files": {"mac/.zshrc": "alias ll=\"ls -la\"\n", "mac/.zprofile": "export EDITOR=vim\n", "mac/.gitconfig": "[user]\n\tname = Robin Example\n", "mac/.config/ghostty/config": "theme = dark\n", "mac/.config/starship.toml": "api_key = \"0123456789example\"\n", "mac/Library/Application Support/Code/User/settings.json": "{ \"editor.fontSize\": 13 }\n", "home/.zshrc": "alias ll=\"ls -l\"\n", "home/.zprofile": "export EDITOR=vim\n"}}
+  ]
+}

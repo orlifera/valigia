@@ -15,11 +15,7 @@ import AppKit
             Navigation.shared.unpacking = true; Navigation.shared.open = ["Shell", "macOS settings"]
         }
         let w = MainWindow.make(); w.appearance = NSAppearance(named: env["VALIGIA_UNPACK"] == nil ? .aqua : .darkAqua)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            let v = w.contentView!.superview!; v.layoutSubtreeIfNeeded()
-            let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(v.bounds.width * 2), pixelsHigh: Int(v.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-            r.size = v.bounds.size; v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)); exit(0)
-        }
+        Shot.save(w, to: path, frame: true)
     }
 }
 #endif
