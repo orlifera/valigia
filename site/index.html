@@ -41,13 +41,11 @@
   footer { padding-block: 28px 40px; font-size: 16px; background: var(--cream); border-top: 1px solid #dfd6ba; } footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; }
   @media (max-width: 800px) { .head, .try, .two, .card.sec .two, .three { grid-template-columns: minmax(0, 1fr); } .head { padding-block: 48px 32px; } .try { padding-bottom: 64px; } .sec { padding-block: 64px; } .case { padding: 18px; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
-.badges a { display: block; line-height: 0; }
 </style>
 </head>
 <body>
 <main>
-<section class="wrap head"><h1>Pack up your Mac</h1><div><p>Valigia puts your apps, settings and themes in one folder. Open it on your next Mac, and it starts to feel like yours.</p><a class="get" href="#install">Get Valigia</a><p class="badges"><a href="https://github.com/orlifera/valigia/actions/workflows/tests.yml"><img src="badges/tests.svg" alt="Tests, latest result" height="24"></a><a href="https://github.com/orlifera/valigia#tests" title="The share of the app’s logic that the tests run. Windows and calls to macOS aren’t counted."><img src="badges/coverage.svg" alt="Test coverage of the app’s logic" height="24"></a><a href="https://github.com/orlifera/valigia/releases/latest"><img src="badges/version.svg" alt="Latest version" height="24"></a></p></div></section>
+<section class="wrap head"><h1>Pack up your Mac</h1><div><p>Valigia puts your apps, settings and themes in one folder. Open it on your next Mac, and it starts to feel like yours.</p><a class="get" href="#install">Get Valigia</a></div></section>
 <section class="wrap try" aria-label="Try packing">
   <div class="things" id="things"><p id="said" role="status">What comes along? Try the keys too.</p></div>
   <div class="case"><div class="lining" id="lining" role="group" aria-label="In the suitcase"></div></div>
@@ -78,7 +76,7 @@
 </div><div class="wrap" id="windows" style="margin-top:56px"><h3>On Windows 11, in beta</h3><p style="margin-top:8px">The same suitcase, from one PC to another. Programs come from winget, and your PowerShell, Terminal, Git and VS Code settings come along with dark mode, the taskbar and Explorer. A suitcase from a Mac can’t be unpacked on a PC. <a href="WINDOWS_URL/Valigia-win-x64.zip">Download for Windows</a> (WINDOWS_MB MB), or <a href="WINDOWS_URL/Valigia-win-arm64.zip">for a PC with an Arm chip</a>.</p>
 <p class="small" style="margin-top:8px">It passes its tests on a Windows machine at GitHub, but nobody has used it on a real PC yet. Unzip it and open Valigia.exe. Windows will warn that it doesn’t know who made it: choose <b>More info</b>, then <b>Run anyway</b>.</p></div></section>
 </main>
-<footer><div class="wrap"><a href="https://github.com/orlifera/valigia">Source on GitHub</a><a href="https://tavolozza-app.netlify.app/">Tavolozza, themes from your wallpaper</a><a href="https://cornice-app.netlify.app/">Cornice, a glass bar for your Mac</a></div></footer>
+<footer><div class="wrap"><a href="https://github.com/orlifera/valigia">Source on GitHub</a><a href="https://tavolozza-app.netlify.app/">Tavolozza, themes from your wallpaper</a><a href="https://cornice-app.netlify.app/">Cornice, a glass bar for your Mac</a><span>Made by Orlando Ferazzani</span><a href="https://github.com/orlifera">GitHub</a><a href="https://orlandoferazzani.dev/">Portfolio</a></div></footer>
 <script>
   const things = document.getElementById("things"), said = document.getElementById("said"), lining = document.getElementById("lining"), inside = new Map();
   const put = (name, b) => { const s = document.createElement("span"); s.textContent = name; lining.append(s); inside.set(name, s); b.setAttribute("aria-pressed", "true"); };
