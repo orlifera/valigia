@@ -41,12 +41,14 @@
   footer { padding-block: 28px 40px; font-size: 16px; background: var(--cream); border-top: 1px solid #dfd6ba; } footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; } footer a { display: inline-flex; align-items: center; min-height: 44px; }
   @media (max-width: 800px) { .head, .try, .two, .card.sec .two, .three { grid-template-columns: minmax(0, 1fr); } .head { padding-block: 48px 32px; } .try { padding-bottom: 64px; } .sec { padding-block: 64px; } .case { padding: 18px; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+.badges a { display: block; line-height: 0; }
   @media (max-width: 600px) { footer span:last-of-type { flex-basis: 100%; } }
 </style>
 </head>
 <body>
 <main>
-<section class="wrap head"><h1>Pack up your Mac</h1><div><p>Valigia puts your apps, settings and themes in one folder. Open it on your next Mac, and it starts to feel like yours.</p><a class="get" href="#install">Get Valigia</a></div></section>
+<section class="wrap head"><h1>Pack up your Mac</h1><div><p>Valigia puts your apps, settings and themes in one folder. Open it on your next Mac, and it starts to feel like yours.</p><a class="get" href="#install">Get Valigia</a><p class="badges"><a href="https://github.com/orlifera/valigia/actions/workflows/tests.yml"><img src="badges/tests.svg" alt="Tests, latest result" height="24"></a><a href="https://github.com/orlifera/valigia#tests" title="The share of the app’s logic that the tests run. Windows and calls to macOS aren’t counted."><img src="badges/coverage.svg" alt="Test coverage of the app’s logic" height="24"></a><a href="https://github.com/orlifera/valigia/releases/latest"><img src="badges/version.svg" alt="Latest version" height="24"></a></p></div></section>
 <section class="wrap try" aria-label="Try packing">
   <div class="things" id="things"><p id="said" role="status">What comes along? Try the keys too.</p></div>
   <div class="case"><div class="lining" id="lining" role="group" aria-label="In the suitcase"></div></div>

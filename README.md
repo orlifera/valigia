@@ -4,6 +4,8 @@
 
 # Valigia
 
+[![Tests](https://raw.githubusercontent.com/orlifera/valigia/badges/tests.svg)](https://github.com/orlifera/valigia/actions/workflows/tests.yml) [![Core coverage](https://raw.githubusercontent.com/orlifera/valigia/badges/coverage.svg)](#tests) [![Version](https://raw.githubusercontent.com/orlifera/valigia/badges/version.svg)](https://github.com/orlifera/valigia/releases/latest)
+
 **Pack your Mac's apps and settings into one folder, and unpack them on the next Mac.**
 
 Native Swift, for macOS 26 and later on Apple silicon. There is a [version for Windows 11](docs/windows.md) too, in beta.
